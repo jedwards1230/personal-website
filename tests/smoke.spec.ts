@@ -38,9 +38,90 @@ test.describe("homepage", () => {
 		expect(resp?.status()).toBe(404);
 	});
 
-	test("shows the privacy note", async ({ page }) => {
+	test("splash is unchanged above the fold", async ({ page }) => {
 		await page.goto("/");
-		await expect(page.getByText(/^No cookies\./)).toBeVisible();
+		await expect(page.getByText("Justin Edwards")).toBeInViewport();
+		await expect(
+			page.getByRole("link", { name: "Scroll to the contact form" })
+		).toBeInViewport();
+		// The contact section and footer live below the fold.
+		await expect(
+			page.getByRole("heading", { name: "Get in touch" })
+		).not.toBeInViewport();
+		await expect(page.locator("footer")).not.toBeInViewport();
+	});
+
+	test("scroll hint scrolls to the contact form", async ({ page }) => {
+		await page.goto("/");
+		await page
+			.getByRole("link", { name: "Scroll to the contact form" })
+			.click();
+		await expect(
+			page.getByRole("heading", { name: "Get in touch" })
+		).toBeInViewport();
+		await expect(page.locator("footer")).toContainText(
+			"No cookies. Anonymous visit stats"
+		);
+	});
+
+	test("contact form posts to /api/contact and shows success", async ({
+		page,
+	}) => {
+		const posts: unknown[] = [];
+		await page.route("**/api/contact", async route => {
+			expect(route.request().method()).toBe("POST");
+			posts.push(JSON.parse(route.request().postData() ?? "{}"));
+			await route.fulfill({ status: 204 });
+		});
+
+		await page.goto("/");
+		await page.getByLabel("Name").fill("Ada Lovelace");
+		await page.getByLabel("Email").fill("ada@example.com");
+		await page.getByLabel("Message").fill("Hello\nthere");
+		await page.getByRole("button", { name: "Send" }).click();
+
+		await expect(page.getByRole("status")).toHaveText(
+			/your message was sent/
+		);
+		expect(posts).toEqual([
+			{
+				name: "Ada Lovelace",
+				email: "ada@example.com",
+				message: "Hello\nthere",
+				website: "",
+			},
+		]);
+		// The form resets after a successful send.
+		await expect(page.getByLabel("Message")).toHaveValue("");
+	});
+
+	test("contact form shows an error when the send fails", async ({
+		page,
+	}) => {
+		await page.route("**/api/contact", route =>
+			route.fulfill({ status: 503 })
+		);
+		await page.goto("/");
+		await page.getByLabel("Name").fill("Ada");
+		await page.getByLabel("Email").fill("ada@example.com");
+		await page.getByLabel("Message").fill("Hi");
+		await page.getByRole("button", { name: "Send" }).click();
+		await expect(page.getByRole("status")).toHaveText(/went wrong/);
+		// What was typed is kept so it can be resent.
+		await expect(page.getByLabel("Message")).toHaveValue("Hi");
+	});
+
+	test("contact honeypot is hidden from people and assistive tech", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		const hp = page.locator('input[name="website"]');
+		await expect(hp).toHaveAttribute("tabindex", "-1");
+		await expect(hp).not.toBeInViewport();
+		// aria-hidden keeps it out of the accessibility tree.
+		await expect(
+			page.getByRole("textbox", { name: "Website" })
+		).toHaveCount(0);
 	});
 
 	test("sends pageview, email_click, outbound_click and engagement beacons", async ({
