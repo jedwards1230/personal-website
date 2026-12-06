@@ -9,6 +9,7 @@ import {
 	type GeoContext,
 	isSameOrigin,
 	linkHost,
+	MAX_BODY_BYTES,
 	parseCampaign,
 	parseEvent,
 	parseSeconds,
@@ -129,6 +130,18 @@ describe("parseEvent", () => {
 		});
 	});
 
+	test("accepts a body with every field at its cap", () => {
+		const raw = JSON.stringify({
+			type: "outbound_click",
+			path: "/" + "p".repeat(511),
+			referrer: "https://r.example/" + "r".repeat(2048 - 18),
+			query: "?" + "q".repeat(1023),
+			link: "https://l.example/" + "l".repeat(2048 - 18),
+		});
+		expect(raw.length).toBeLessThanOrEqual(MAX_BODY_BYTES);
+		expect(parseEvent(raw)).not.toBeNull();
+	});
+
 	test("accepts a query at the length cap", () => {
 		const query = "?" + "a".repeat(1023);
 		expect(
@@ -202,7 +215,7 @@ describe("parseEvent", () => {
 			JSON.stringify({
 				type: "pageview",
 				path: "/",
-				pad: "x".repeat(5000),
+				pad: "x".repeat(7000),
 			}),
 		],
 	])("rejects %#", raw => {

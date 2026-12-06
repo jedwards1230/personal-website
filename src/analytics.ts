@@ -65,7 +65,7 @@ function trackEngagement(): void {
 		pause();
 		if (sent) return;
 		sent = true;
-		const seconds = Math.round(visibleMs / 1000);
+		const seconds = Math.floor(visibleMs / 1000);
 		if (seconds >= 1) send("engagement", { seconds });
 	};
 

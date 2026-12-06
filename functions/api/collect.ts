@@ -71,7 +71,9 @@ export interface EventContext {
 	linkHost: string;
 }
 
-export const MAX_BODY_BYTES = 4096;
+// Fits the field caps below (path + referrer + query + link = 5632) plus JSON
+// overhead, so a maximal outbound_click is never rejected as too large.
+export const MAX_BODY_BYTES = 6144;
 const MAX_PATH_LENGTH = 512;
 const MAX_REFERRER_LENGTH = 2048;
 export const MAX_QUERY_LENGTH = 1024;
