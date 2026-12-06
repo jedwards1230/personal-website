@@ -25,11 +25,14 @@ Single-page landing site for [jedwards.cc](https://jedwards.cc) — pure SPA, no
 ```
 .
 ├── src/
-│   ├── App.tsx        # the homepage (everything renders here)
+│   ├── App.tsx        # the homepage: splash, contact section, footer
+│   ├── ContactForm.tsx # contact form → /api/contact
 │   ├── main.tsx       # React entry
 │   └── index.css      # Plain CSS (variables + prefers-color-scheme)
 ├── functions/
-│   └── api/collect.ts # Pages Function: analytics beacon → homelab OTLP logs
+│   └── api/
+│       ├── collect.ts # Pages Function: analytics beacon → homelab OTLP logs
+│       └── contact.ts # Pages Function: contact form → homelab PostgREST
 ├── public/            # static assets (favicon)
 │   └── 404.html       # CF Pages 404 fallback
 ├── tests/
@@ -67,10 +70,12 @@ bun run dev -- --port 9875
 # so screenshots are never committed.
 ```
 
-This site is a **static SPA** — `src/App.tsx` renders the entire homepage (name,
-role, email) with no data fetching or backend. The Vite dev server renders the
-full UI on its own, so **no seeded fixtures or mock data are required**. The
-only route is `/`.
+This site is a **static SPA** — `src/App.tsx` renders the entire homepage: the
+full-viewport splash (name, role, email, scroll hint) and, below the fold, the
+contact form and privacy footer. The Vite dev server renders the full UI on its
+own, so **no seeded fixtures or mock data are required** (it does not run the
+Pages Functions, so a form submit there shows the error state). The only route
+is `/`.
 
 **Dark mode** is driven purely by `prefers-color-scheme` in `src/index.css`
 (there is no `data-theme` toggle). To screenshot dark mode via Playwright MCP,
