@@ -46,6 +46,7 @@ body {
 }
 
 .page {
+	position: relative;
 	display: flex;
 	min-height: 100vh;
 	flex-direction: column;
@@ -100,4 +101,14 @@ body {
 .email:hover,
 .email:focus-visible {
 	color: var(--link-hover);
+}
+
+.privacy {
+	position: absolute;
+	bottom: 1rem;
+	left: 1rem;
+	right: 1rem;
+	margin: 0;
+	font-size: 0.75rem;
+	color: var(--muted);
 }

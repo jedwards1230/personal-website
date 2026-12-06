@@ -8,6 +8,10 @@ export default function App() {
 					justin@jedwards.cc
 				</a>
 			</p>
+			<footer className="privacy">
+				No cookies. Anonymous, aggregate visit stats only; honors Global
+				Privacy Control and Do Not Track.
+			</footer>
 		</main>
 	);
 }

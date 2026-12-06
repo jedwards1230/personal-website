@@ -38,9 +38,15 @@ test.describe("homepage", () => {
 		expect(resp?.status()).toBe(404);
 	});
 
-	test("sends pageview and email_click beacons", async ({ page }) => {
-		const events: Array<{ type: string; path: string; referrer: string }> =
-			[];
+	test("shows the privacy note", async ({ page }) => {
+		await page.goto("/");
+		await expect(page.getByText(/^No cookies\./)).toBeVisible();
+	});
+
+	test("sends pageview, email_click, outbound_click and engagement beacons", async ({
+		page,
+	}) => {
+		const events: Array<Record<string, unknown>> = [];
 		await page.route("**/api/collect", async route => {
 			const req = route.request();
 			expect(req.method()).toBe("POST");
@@ -52,12 +58,13 @@ test.describe("homepage", () => {
 			await route.fulfill({ status: 204 });
 		});
 
-		await page.goto("/");
+		await page.goto("/?utm_source=Smoke&ref=test");
 		await expect.poll(() => events.map(e => e.type)).toEqual(["pageview"]);
 		expect(events[0]).toEqual({
 			type: "pageview",
 			path: "/",
 			referrer: "",
+			query: "?utm_source=Smoke&ref=test",
 		});
 
 		// Keep the mailto: link from navigating away (or opening a mail app);
@@ -71,5 +78,45 @@ test.describe("homepage", () => {
 		await expect
 			.poll(() => events.map(e => e.type))
 			.toEqual(["pageview", "email_click"]);
+
+		// The page has no outbound links of its own, so inject one (plus a
+		// same-host link, which must not count as outbound).
+		await page.evaluate(() => {
+			for (const [id, href] of [
+				["out", "https://github.com/jedwards1230?tab=repos"],
+				["in", "/somewhere"],
+			]) {
+				const a = document.createElement("a");
+				a.id = id;
+				a.href = href;
+				a.textContent = id;
+				document.body.append(a);
+			}
+		});
+		await page.locator("#in").click();
+		await page.locator("#out").click();
+		await expect
+			.poll(() => events.map(e => e.type))
+			.toEqual(["pageview", "email_click", "outbound_click"]);
+		expect(events[2].link).toBe(
+			"https://github.com/jedwards1230?tab=repos"
+		);
+
+		// Engagement is sent once, on the first pagehide, after >= 1s visible.
+		await page.waitForTimeout(1200);
+		await page.evaluate(() => {
+			window.dispatchEvent(new Event("pagehide"));
+			window.dispatchEvent(new Event("pagehide"));
+		});
+		await expect
+			.poll(() => events.map(e => e.type))
+			.toEqual([
+				"pageview",
+				"email_click",
+				"outbound_click",
+				"engagement",
+			]);
+		expect(events[3].seconds).toBeGreaterThanOrEqual(1);
+		expect(Number.isInteger(events[3].seconds)).toBe(true);
 	});
 });

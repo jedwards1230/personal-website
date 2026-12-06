@@ -1,11 +1,48 @@
 import { describe, expect, test } from "bun:test";
 import {
 	buildOtlpPayload,
+	type Campaign,
 	classifyUserAgent,
+	cleanCampaignValue,
+	type EventContext,
+	geoFromCf,
+	type GeoContext,
 	isSameOrigin,
+	linkHost,
+	parseCampaign,
 	parseEvent,
+	parseSeconds,
+	primaryLanguage,
 	referrerHost,
 } from "../../functions/api/collect";
+
+const EMPTY_GEO: GeoContext = {
+	city: "",
+	region: "",
+	timezone: "",
+	continent: "",
+	asOrg: "",
+	asn: "",
+};
+const EMPTY_CAMPAIGN: Campaign = {
+	ref: "",
+	source: "",
+	medium: "",
+	campaign: "",
+	content: "",
+	term: "",
+};
+const ctx = (over: Partial<EventContext> = {}): EventContext => ({
+	referrerHost: "",
+	country: "",
+	device: "desktop",
+	bot: false,
+	geo: EMPTY_GEO,
+	language: "",
+	campaign: EMPTY_CAMPAIGN,
+	linkHost: "",
+	...over,
+});
 
 const CHROME_DESKTOP =
 	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -64,15 +101,72 @@ describe("parseEvent", () => {
 	test("accepts a valid pageview", () => {
 		expect(
 			parseEvent(
-				JSON.stringify({ type: "pageview", path: "/", referrer: "" })
+				JSON.stringify({
+					type: "pageview",
+					path: "/",
+					referrer: "",
+					query: "?utm_source=x",
+				})
 			)
-		).toEqual({ type: "pageview", path: "/", referrer: "" });
+		).toEqual({
+			type: "pageview",
+			path: "/",
+			referrer: "",
+			query: "?utm_source=x",
+			link: "",
+		});
 	});
 
-	test("defaults a missing referrer to empty", () => {
+	test("defaults missing referrer and query to empty", () => {
 		expect(
 			parseEvent(JSON.stringify({ type: "email_click", path: "/" }))
-		).toEqual({ type: "email_click", path: "/", referrer: "" });
+		).toEqual({
+			type: "email_click",
+			path: "/",
+			referrer: "",
+			query: "",
+			link: "",
+		});
+	});
+
+	test("accepts a query at the length cap", () => {
+		const query = "?" + "a".repeat(1023);
+		expect(
+			parseEvent(JSON.stringify({ type: "pageview", path: "/", query }))
+				?.query
+		).toBe(query);
+	});
+
+	test("keeps the link only on outbound_click", () => {
+		const link = "https://github.com/jedwards1230";
+		expect(
+			parseEvent(
+				JSON.stringify({ type: "outbound_click", path: "/", link })
+			)?.link
+		).toBe(link);
+		expect(
+			parseEvent(JSON.stringify({ type: "pageview", path: "/", link }))
+				?.link
+		).toBe("");
+	});
+
+	test("accepts engagement with integer seconds, clamped to 1800", () => {
+		const parse = (seconds: number) =>
+			parseEvent(
+				JSON.stringify({ type: "engagement", path: "/", seconds })
+			)?.seconds;
+		expect(parse(0)).toBe(0);
+		expect(parse(42)).toBe(42);
+		expect(parse(1800)).toBe(1800);
+		expect(parse(99999)).toBe(1800);
+	});
+
+	test("ignores seconds on non-engagement events", () => {
+		expect(
+			parseEvent(
+				JSON.stringify({ type: "pageview", path: "/", seconds: 5 })
+			)?.seconds
+		).toBeUndefined();
 	});
 
 	test.each([
@@ -84,6 +178,26 @@ describe("parseEvent", () => {
 		[JSON.stringify({ type: "pageview", path: 1 })],
 		[JSON.stringify({ type: "pageview", path: "/" + "a".repeat(600) })],
 		[JSON.stringify({ type: "pageview", path: "/", referrer: 5 })],
+		[JSON.stringify({ type: "pageview", path: "/", query: 5 })],
+		[
+			JSON.stringify({
+				type: "pageview",
+				path: "/",
+				query: "?" + "a".repeat(1024),
+			}),
+		],
+		[JSON.stringify({ type: "outbound_click", path: "/", link: 5 })],
+		[
+			JSON.stringify({
+				type: "outbound_click",
+				path: "/",
+				link: "https://x.com/" + "a".repeat(2100),
+			}),
+		],
+		[JSON.stringify({ type: "engagement", path: "/" })],
+		[JSON.stringify({ type: "engagement", path: "/", seconds: -1 })],
+		[JSON.stringify({ type: "engagement", path: "/", seconds: 1.5 })],
+		[JSON.stringify({ type: "engagement", path: "/", seconds: "10" })],
 		[
 			JSON.stringify({
 				type: "pageview",
@@ -99,13 +213,28 @@ describe("parseEvent", () => {
 describe("buildOtlpPayload", () => {
 	test("matches the receiver contract", () => {
 		const payload = buildOtlpPayload(
-			{ type: "email_click", path: "/", referrer: "https://x.com/" },
 			{
+				type: "email_click",
+				path: "/",
+				referrer: "https://x.com/",
+				query: "?utm_source=hn",
+				link: "",
+			},
+			ctx({
 				referrerHost: "x.com",
 				country: "US",
 				device: "mobile",
-				bot: false,
-			},
+				geo: {
+					city: "Austin",
+					region: "Texas",
+					timezone: "America/Chicago",
+					continent: "NA",
+					asOrg: "Example ISP",
+					asn: "64500",
+				},
+				language: "en-US",
+				campaign: { ...EMPTY_CAMPAIGN, source: "hn" },
+			}),
 			1_732_400_000_123
 		);
 
@@ -129,8 +258,77 @@ describe("buildOtlpPayload", () => {
 				{ key: "geo.country", value: { stringValue: "US" } },
 				{ key: "device.class", value: { stringValue: "mobile" } },
 				{ key: "bot", value: { boolValue: false } },
+				{ key: "geo.city", value: { stringValue: "Austin" } },
+				{ key: "geo.region", value: { stringValue: "Texas" } },
+				{
+					key: "geo.timezone",
+					value: { stringValue: "America/Chicago" },
+				},
+				{ key: "geo.continent", value: { stringValue: "NA" } },
+				{ key: "net.as_org", value: { stringValue: "Example ISP" } },
+				{ key: "net.asn", value: { stringValue: "64500" } },
+				{ key: "client.language", value: { stringValue: "en-US" } },
+				{ key: "campaign.ref", value: { stringValue: "" } },
+				{ key: "utm.source", value: { stringValue: "hn" } },
+				{ key: "utm.medium", value: { stringValue: "" } },
+				{ key: "utm.campaign", value: { stringValue: "" } },
+				{ key: "utm.content", value: { stringValue: "" } },
+				{ key: "utm.term", value: { stringValue: "" } },
+				{ key: "link.host", value: { stringValue: "" } },
 			],
 		});
+		expect(rl.scopeLogs[0].scope).toEqual({
+			name: "jedwards-site-collector",
+			version: "1.1",
+		});
+	});
+
+	test("adds engagement.seconds as an int only on engagement events", () => {
+		const attrs = (seconds?: number) =>
+			buildOtlpPayload(
+				{
+					type: seconds === undefined ? "pageview" : "engagement",
+					path: "/",
+					referrer: "",
+					query: "",
+					link: "",
+					seconds,
+				},
+				ctx(),
+				0
+			).resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
+		expect(attrs(37)).toContainEqual({
+			key: "engagement.seconds",
+			value: { intValue: "37" },
+		});
+		expect(attrs().some(a => a.key === "engagement.seconds")).toBeFalse();
+	});
+
+	test("never carries the full query string or outbound URL", () => {
+		const json = JSON.stringify(
+			buildOtlpPayload(
+				{
+					type: "outbound_click",
+					path: "/",
+					referrer: "",
+					query: "?utm_source=hn&email=me@example.com",
+					link: "https://github.com/private/path?token=abc",
+				},
+				ctx({
+					campaign: parseCampaign(
+						"?utm_source=hn&email=me@example.com"
+					),
+					linkHost: linkHost(
+						"https://github.com/private/path?token=abc"
+					),
+				}),
+				0
+			)
+		);
+		expect(json).toContain('"github.com"');
+		expect(json).not.toContain("example.com");
+		expect(json).not.toContain("private");
+		expect(json).not.toContain("token");
 	});
 
 	test("never carries the full referrer URL", () => {
@@ -140,13 +338,10 @@ describe("buildOtlpPayload", () => {
 					type: "pageview",
 					path: "/",
 					referrer: "https://x.com/secret?token=abc",
+					query: "",
+					link: "",
 				},
-				{
-					referrerHost: "x.com",
-					country: "",
-					device: "desktop",
-					bot: true,
-				},
+				ctx({ referrerHost: "x.com", bot: true }),
 				0
 			)
 		);
@@ -212,5 +407,158 @@ describe("isSameOrigin", () => {
 				)
 			)
 		).toBe(false);
+	});
+});
+
+describe("parseSeconds", () => {
+	test.each([
+		[0, 0],
+		[1, 1],
+		[1800, 1800],
+		[1801, 1800],
+		[1e9, 1800],
+		[-1, null],
+		[2.5, null],
+		[Number.NaN, null],
+		[Number.POSITIVE_INFINITY, null],
+		["10", null],
+		[null, null],
+		[undefined, null],
+	])("%p → %p", (input, expected) => {
+		expect(parseSeconds(input)).toBe(expected);
+	});
+});
+
+describe("primaryLanguage", () => {
+	test.each([
+		["en-US,en;q=0.9", "en-US"],
+		["fr", "fr"],
+		["  de-DE ; q=1.0 , en", "de-DE"],
+		["zh-Hant", "zh-Hant"],
+		["es-419,es;q=0.9", "es-419"],
+		["fil-PH", "fil-PH"],
+		[null, ""],
+		[undefined, ""],
+		["", ""],
+		["*", ""],
+		["e", ""],
+		["english", ""],
+		["en_US", ""],
+		["zh-Hant-TW", ""],
+		["en-<script>", ""],
+		["en-abcdefghi", ""],
+	])("%p → %p", (input, expected) => {
+		expect(primaryLanguage(input)).toBe(expected);
+	});
+});
+
+describe("cleanCampaignValue", () => {
+	test("missing → empty", () => {
+		expect(cleanCampaignValue(null)).toBe("");
+	});
+
+	test("lowercases and trims", () => {
+		expect(cleanCampaignValue("  Newsletter ")).toBe("newsletter");
+	});
+
+	test("drops control characters", () => {
+		expect(cleanCampaignValue("hn\u0000\n\t\u007f\u009fpost")).toBe(
+			"hnpost"
+		);
+	});
+
+	test("caps at 100 chars", () => {
+		expect(cleanCampaignValue("A".repeat(150))).toBe("a".repeat(100));
+	});
+});
+
+describe("parseCampaign", () => {
+	test("extracts the allowlisted keys", () => {
+		expect(
+			parseCampaign(
+				"?ref=HN&utm_source=Twitter&utm_medium=social&utm_campaign=launch&utm_content=Hero&utm_term=Platform+Eng"
+			)
+		).toEqual({
+			ref: "hn",
+			source: "twitter",
+			medium: "social",
+			campaign: "launch",
+			content: "hero",
+			term: "platform eng",
+		});
+	});
+
+	test("drops every other param", () => {
+		const campaign = parseCampaign(
+			"?utm_source=x&email=me@example.com&gclid=abc&fbclid=def&utm_id=1"
+		);
+		expect(campaign).toEqual({ ...EMPTY_CAMPAIGN, source: "x" });
+		expect(JSON.stringify(campaign)).not.toContain("example.com");
+	});
+
+	test("works without a leading ? and with an empty query", () => {
+		expect(parseCampaign("ref=a").ref).toBe("a");
+		expect(parseCampaign("")).toEqual(EMPTY_CAMPAIGN);
+	});
+
+	test("caps values and tolerates malformed escapes", () => {
+		expect(parseCampaign("?ref=" + "b".repeat(300)).ref).toBe(
+			"b".repeat(100)
+		);
+		expect(parseCampaign("?ref=%E0%A4%A&utm_source=ok").source).toBe("ok");
+	});
+
+	test("decodes then strips encoded control characters", () => {
+		expect(parseCampaign("?ref=a%00b%0Ac").ref).toBe("abc");
+	});
+});
+
+describe("linkHost", () => {
+	test.each([
+		["https://github.com/jedwards1230?tab=repos#x", "github.com"],
+		["http://Example.COM/path", "example.com"],
+		["https://user:pw@sub.example.org:8443/", "sub.example.org"],
+		["", ""],
+		["not a url", ""],
+		["/relative", ""],
+		["mailto:justin@jedwards.cc", ""],
+		["javascript:alert(1)", ""],
+		["ftp://files.example.com/", ""],
+	])("%p → %p", (input, expected) => {
+		expect(linkHost(input)).toBe(expected);
+	});
+});
+
+describe("geoFromCf", () => {
+	test("maps the cf fields to strings", () => {
+		expect(
+			geoFromCf({
+				city: "London",
+				region: "England",
+				timezone: "Europe/London",
+				continent: "EU",
+				asOrganization: "Example Telecom",
+				asn: 64501,
+				country: "GB",
+			})
+		).toEqual({
+			city: "London",
+			region: "England",
+			timezone: "Europe/London",
+			continent: "EU",
+			asOrg: "Example Telecom",
+			asn: "64501",
+		});
+	});
+
+	test.each([[undefined], [null], [{}], ["cf"]])("%p → all empty", cf => {
+		expect(geoFromCf(cf)).toEqual(EMPTY_GEO);
+	});
+
+	test("drops wrongly-typed fields", () => {
+		expect(
+			geoFromCf({ city: 5, asn: "64501", asOrganization: null })
+		).toEqual(EMPTY_GEO);
+		expect(geoFromCf({ asn: 1.5 }).asn).toBe("");
 	});
 });
