@@ -51,6 +51,23 @@ body {
 	-moz-osx-font-smoothing: grayscale;
 }
 
+/* The splash fills the first viewport (100vh, unchanged); everything below it
+   (contact section + footer) fills at least one more small viewport, so once
+   scrolled down only the form and the footer are on screen. #root is sized to
+   both and main/.contact absorb the slack, which keeps the footer outside
+   <main> as the page's contentinfo landmark. */
+#root {
+	display: flex;
+	flex-direction: column;
+	min-height: calc(100vh + 100svh);
+}
+
+main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
 .page {
 	position: relative;
 	display: flex;
@@ -140,9 +157,11 @@ body {
 
 .contact {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	align-items: center;
-	padding: 4rem 1rem 2rem;
+	justify-content: center;
+	padding: 2rem 1rem;
 }
 
 .contact-title {
@@ -223,7 +242,7 @@ body {
 .privacy {
 	max-width: 36rem;
 	margin: 0 auto;
-	padding: 2rem 1rem 3rem;
+	padding: 1rem 1rem 1.5rem;
 	font-size: 0.75rem;
 	text-align: center;
 	color: var(--muted);
