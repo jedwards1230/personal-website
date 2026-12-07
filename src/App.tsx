@@ -46,9 +46,8 @@ export default function App() {
 				</section>
 			</main>
 			<footer className="privacy">
-				No cookies. Anonymous visit stats (approximate location and
-				network). Honors Global Privacy Control and Do Not Track.
-				Messages are kept up to a year, only to reply.
+				No cookies. Approximate visit stats; honors GPC/DNT. Messages
+				kept a year.
 			</footer>
 		</>
 	);

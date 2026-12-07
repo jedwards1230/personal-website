@@ -59,10 +59,65 @@ test.describe("homepage", () => {
 		await expect(
 			page.getByRole("heading", { name: "Get in touch" })
 		).toBeInViewport();
-		await expect(page.locator("footer")).toContainText(
-			"No cookies. Anonymous visit stats"
+		await expect(page.locator("footer")).toHaveText(
+			"No cookies. Approximate visit stats; honors GPC/DNT. Messages kept a year."
 		);
 	});
+
+	for (const viewport of [
+		{ width: 1280, height: 800 },
+		{ width: 1440, height: 1000 },
+		{ width: 375, height: 667 },
+	]) {
+		test(`contact section fills the viewport at ${viewport.width}x${viewport.height}`, async ({
+			page,
+		}) => {
+			await page.setViewportSize(viewport);
+			await page.goto("/");
+			const contact = page.locator("#contact");
+			const footer = page.locator("footer");
+
+			// The contact section plus footer is at least one viewport tall.
+			const top = await contact.evaluate(
+				el => el.getBoundingClientRect().top + window.scrollY
+			);
+			const bottom = await footer.evaluate(
+				el => el.getBoundingClientRect().bottom + window.scrollY
+			);
+			expect(bottom - top).toBeGreaterThanOrEqual(viewport.height);
+			// The chevron lands on the section top: the form and footer fill
+			// the screen and the chevron is scrolled away.
+			await page
+				.getByRole("link", { name: "Scroll to the contact form" })
+				.click();
+			await expect
+				.poll(() =>
+					contact.evaluate(el => el.getBoundingClientRect().top)
+				)
+				.toBeCloseTo(0, 0);
+			await expect(footer).toBeInViewport({ ratio: 1 });
+			await expect(
+				page.getByRole("link", { name: "Scroll to the contact form" })
+			).not.toBeInViewport();
+			const footerBottom = await footer.evaluate(
+				el => el.getBoundingClientRect().bottom
+			);
+			expect(footerBottom).toBeLessThanOrEqual(viewport.height + 1);
+			expect(footerBottom).toBeGreaterThanOrEqual(viewport.height - 1);
+
+			// The heading + form block is vertically centered in the space
+			// between the viewport top and the footer.
+			const title = await page
+				.getByRole("heading", { name: "Get in touch" })
+				.boundingBox();
+			const form = await page.locator(".contact-form").boundingBox();
+			const footerTop = (await footer.boundingBox())!.y;
+			const above = title!.y;
+			const below = footerTop - (form!.y + form!.height);
+			expect(above).toBeGreaterThan(0);
+			expect(Math.abs(above - below)).toBeLessThanOrEqual(2);
+		});
+	}
 
 	test("contact form posts to /api/contact and shows success", async ({
 		page,
