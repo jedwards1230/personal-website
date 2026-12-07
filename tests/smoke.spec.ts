@@ -60,7 +60,7 @@ test.describe("homepage", () => {
 			page.getByRole("heading", { name: "Get in touch" })
 		).toBeInViewport();
 		await expect(page.locator("footer")).toHaveText(
-			"No cookies. Approximate visit stats; honors GPC/DNT. Messages kept a year."
+			"No cookies. Approximate visit stats; honors GPC/DNT. Messages kept up to a year."
 		);
 	});
 

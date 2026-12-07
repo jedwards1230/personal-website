@@ -47,7 +47,7 @@ export default function App() {
 			</main>
 			<footer className="privacy">
 				No cookies. Approximate visit stats; honors GPC/DNT. Messages
-				kept a year.
+				kept up to a year.
 			</footer>
 		</>
 	);
