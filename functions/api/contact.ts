@@ -12,7 +12,8 @@
  * message body and the email are never logged.
  */
 
-import { isSameOrigin, primaryLanguage } from "./collect";
+import { primaryLanguage } from "../_lib/telemetry";
+import { isSameOrigin } from "./collect";
 
 export interface Env {
 	CONTACT_INGEST_URL?: string;
