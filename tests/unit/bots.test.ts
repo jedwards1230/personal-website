@@ -274,16 +274,13 @@ describe("parseIp / parseCidr / cidrContains", () => {
 });
 
 describe("parseRangeFile", () => {
-	test("reads ipv4Prefix and ipv6Prefix entries, skipping junk", () => {
+	test("reads ipv4Prefix and ipv6Prefix entries", () => {
 		const cidrs = parseRangeFile(
 			JSON.stringify({
 				creationTime: "2026-12-01T00:00:00Z",
 				prefixes: [
 					{ ipv4Prefix: "20.171.206.0/24" },
-					{ ipv6Prefix: "2001:4860:4801:10::/64" },
-					{ ipv4Prefix: "garbage" },
-					{ other: "x" },
-					null,
+					{ ipv6Prefix: "2001:4860:4801:10::/64", scope: "x" },
 				],
 			})
 		);
@@ -291,6 +288,39 @@ describe("parseRangeFile", () => {
 			[4, 24],
 			[6, 64],
 		]);
+	});
+
+	test.each([
+		[{ ipv4Prefix: "40.77.167.0/24/" }],
+		[{ ipv4Prefix: "garbage" }],
+		[{ other: "x" }],
+		[null],
+	])("one bad entry (%p) rejects the whole file", bad => {
+		expect(
+			parseRangeFile(
+				JSON.stringify({
+					prefixes: [{ ipv4Prefix: "157.55.39.0/24" }, bad],
+				})
+			)
+		).toEqual([]);
+	});
+
+	test('a list with a bad entry verifies as "" rather than "false"', async () => {
+		resetRangeMemo();
+		const url = RANGE_SOURCES.bing[0];
+		const deps: BotDeps = {
+			fetch: (async () =>
+				new Response(
+					JSON.stringify({
+						prefixes: [
+							{ ipv4Prefix: "157.55.39.0/24" },
+							{ ipv4Prefix: "40.77.167.0/24/" },
+						],
+					})
+				)) as unknown as typeof fetch,
+		};
+		expect(url).toContain("bingbot.json");
+		expect(await verifyIp("40.77.167.5", "bing", deps)).toBe("");
 	});
 
 	test.each(["", "not json", "[]", "{}", '{"prefixes":"x"}'])(

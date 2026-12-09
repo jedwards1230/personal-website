@@ -613,7 +613,11 @@ export function cidrContains(cidr: Cidr, ip: ParsedIp): boolean {
 	return cidr.value >> shift === ip.value >> shift;
 }
 
-/** Extract the CIDRs from a published `{ prefixes: [...] }` range file. */
+/**
+ * Extract the CIDRs from a published `{ prefixes: [...] }` range file.
+ * All-or-nothing: one unparseable entry rejects the whole file (returns []),
+ * so a partially read list can never mark a genuine crawler as outside it.
+ */
 export function parseRangeFile(text: string): Cidr[] {
 	let data: unknown;
 	try {
@@ -625,12 +629,13 @@ export function parseRangeFile(text: string): Cidr[] {
 	if (!Array.isArray(prefixes)) return [];
 	const out: Cidr[] = [];
 	for (const p of prefixes) {
-		if (typeof p !== "object" || p === null) continue;
+		if (typeof p !== "object" || p === null) return [];
 		const { ipv4Prefix, ipv6Prefix } = p as Record<string, unknown>;
 		const raw = typeof ipv4Prefix === "string" ? ipv4Prefix : ipv6Prefix;
-		if (typeof raw !== "string") continue;
+		if (typeof raw !== "string") return [];
 		const cidr = parseCidr(raw);
-		if (cidr) out.push(cidr);
+		if (!cidr) return [];
+		out.push(cidr);
 	}
 	return out;
 }
