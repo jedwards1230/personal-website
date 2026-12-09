@@ -710,8 +710,9 @@ async function loadSource(url: string, deps: BotDeps): Promise<Cidr[] | null> {
 }
 
 /**
- * Check an IP against a published range set: "true" inside, "false" outside,
- * "" when the IP is missing/unparseable or no list could be loaded.
+ * Check an IP against a published range set: "true" inside any loaded list,
+ * "false" outside all of them (only when every list in the set loaded), ""
+ * when the IP is missing/unparseable or the answer depends on a missing list.
  */
 export async function verifyIp(
 	ip: string | null | undefined,
@@ -725,9 +726,10 @@ export async function verifyIp(
 	);
 	const loaded = lists.filter((l): l is Cidr[] => l !== null);
 	if (loaded.length === 0) return "";
-	return loaded.some(l => l.some(c => cidrContains(c, parsed)))
-		? "true"
-		: "false";
+	if (loaded.some(l => l.some(c => cidrContains(c, parsed)))) return "true";
+	// The IP may sit in a list that failed to load, so only a complete set
+	// can prove it is outside the published ranges.
+	return loaded.length === lists.length ? "false" : "";
 }
 
 // ---------------------------------------------------------------------------

@@ -381,15 +381,29 @@ describe("verifyIp", () => {
 		const [a, b, c] = RANGE_SOURCES["google-user"];
 		const { deps } = fakeDeps({
 			[a]: rangeFile("192.0.2.0/24"),
+			[b]: rangeFile("2001:db8::/32"),
+			[c]: rangeFile("198.51.100.0/24"),
+		});
+		expect(await verifyIp("198.51.100.5", "google-user", deps)).toBe(
+			"true"
+		);
+		expect(await verifyIp("2001:db8::5", "google-user", deps)).toBe("true");
+		expect(await verifyIp("203.0.113.5", "google-user", deps)).toBe(
+			"false"
+		);
+	});
+
+	test('a partially loaded set can say "true" but never "false"', async () => {
+		const [a, b, c] = RANGE_SOURCES["google-user"];
+		const { deps } = fakeDeps({
+			[a]: rangeFile("192.0.2.0/24"),
 			[b]: 500,
 			[c]: rangeFile("198.51.100.0/24"),
 		});
 		expect(await verifyIp("198.51.100.5", "google-user", deps)).toBe(
 			"true"
 		);
-		expect(await verifyIp("203.0.113.5", "google-user", deps)).toBe(
-			"false"
-		);
+		expect(await verifyIp("203.0.113.5", "google-user", deps)).toBe("");
 	});
 
 	test("caches lists for a day via the Cache API and memoises per isolate", async () => {
