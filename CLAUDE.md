@@ -30,14 +30,18 @@ Single-page landing site for [jedwards.cc](https://jedwards.cc) — pure SPA, no
 │   ├── main.tsx       # React entry
 │   └── index.css      # Plain CSS (variables + prefers-color-scheme)
 ├── functions/
+│   ├── _middleware.ts # server-side `hit` events for HTML document GETs
+│   ├── _lib/
+│   │   ├── bots.ts      # UA → bot name/operator/category, IP-range verification, datacenter ASNs
+│   │   └── telemetry.ts # shared event derivation + OTLP builder/sender
 │   └── api/
 │       ├── collect.ts # Pages Function: analytics beacon → homelab OTLP logs
 │       └── contact.ts # Pages Function: contact form → homelab PostgREST
-├── public/            # static assets (favicon)
+├── public/            # static assets (favicon); _routes.json keeps /assets/* off Functions
 │   └── 404.html       # CF Pages 404 fallback
 ├── tests/
 │   ├── smoke.spec.ts  # Playwright smoke
-│   └── unit/          # `bun run test:unit` (collector logic)
+│   └── unit/          # `bun run test:unit` (collector, middleware, bot logic)
 ├── index.html         # Vite entry
 ├── vite.config.ts
 ├── wrangler.toml

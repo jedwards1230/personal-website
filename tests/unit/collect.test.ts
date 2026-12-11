@@ -1,20 +1,23 @@
 import { describe, expect, test } from "bun:test";
+import { HUMAN } from "../../functions/_lib/bots";
 import {
 	buildOtlpPayload,
 	type Campaign,
-	classifyUserAgent,
 	cleanCampaignValue,
+	deviceClass,
 	type EventContext,
 	geoFromCf,
 	type GeoContext,
-	isSameOrigin,
 	linkHost,
-	MAX_BODY_BYTES,
 	parseCampaign,
-	parseEvent,
-	parseSeconds,
 	primaryLanguage,
 	referrerHost,
+} from "../../functions/_lib/telemetry";
+import {
+	isSameOrigin,
+	MAX_BODY_BYTES,
+	parseEvent,
+	parseSeconds,
 } from "../../functions/api/collect";
 
 const EMPTY_GEO: GeoContext = {
@@ -37,7 +40,7 @@ const ctx = (over: Partial<EventContext> = {}): EventContext => ({
 	referrerHost: "",
 	country: "",
 	device: "desktop",
-	bot: false,
+	bot: HUMAN,
 	geo: EMPTY_GEO,
 	language: "",
 	campaign: EMPTY_CAMPAIGN,
@@ -58,27 +61,18 @@ const IPAD =
 const GOOGLEBOT =
 	"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
 
-describe("classifyUserAgent", () => {
+describe("deviceClass", () => {
 	test.each([
-		[CHROME_DESKTOP, "desktop", false],
-		[IPHONE, "mobile", false],
-		[ANDROID_PHONE, "mobile", false],
-		[ANDROID_TABLET, "tablet", false],
-		[IPAD, "tablet", false],
-		[GOOGLEBOT, "desktop", true],
-		["curl/8.5.0", "desktop", true],
-		["Go-http-client/2.0", "desktop", true],
-		["Mozilla/5.0 HeadlessChrome/131.0", "desktop", true],
-	])("%s → %s bot=%p", (ua, device, bot) => {
-		expect(classifyUserAgent(ua)).toEqual({ device, bot } as never);
-	});
-
-	test("missing UA is a bot", () => {
-		expect(classifyUserAgent(null)).toEqual({
-			device: "desktop",
-			bot: true,
-		});
-		expect(classifyUserAgent("")).toEqual({ device: "desktop", bot: true });
+		[CHROME_DESKTOP, "desktop"],
+		[IPHONE, "mobile"],
+		[ANDROID_PHONE, "mobile"],
+		[ANDROID_TABLET, "tablet"],
+		[IPAD, "tablet"],
+		[GOOGLEBOT, "desktop"],
+		["", "desktop"],
+		[null, "desktop"],
+	])("%p → %s", (ua, device) => {
+		expect(deviceClass(ua)).toBe(device as never);
 	});
 });
 
@@ -271,6 +265,10 @@ describe("buildOtlpPayload", () => {
 				{ key: "geo.country", value: { stringValue: "US" } },
 				{ key: "device.class", value: { stringValue: "mobile" } },
 				{ key: "bot", value: { boolValue: false } },
+				{ key: "bot.name", value: { stringValue: "" } },
+				{ key: "bot.operator", value: { stringValue: "" } },
+				{ key: "bot.category", value: { stringValue: "" } },
+				{ key: "bot.verified", value: { stringValue: "" } },
 				{ key: "geo.city", value: { stringValue: "Austin" } },
 				{ key: "geo.region", value: { stringValue: "Texas" } },
 				{
@@ -280,6 +278,7 @@ describe("buildOtlpPayload", () => {
 				{ key: "geo.continent", value: { stringValue: "NA" } },
 				{ key: "net.as_org", value: { stringValue: "Example ISP" } },
 				{ key: "net.asn", value: { stringValue: "64500" } },
+				{ key: "net.datacenter", value: { stringValue: "false" } },
 				{ key: "client.language", value: { stringValue: "en-US" } },
 				{ key: "campaign.ref", value: { stringValue: "" } },
 				{ key: "utm.source", value: { stringValue: "hn" } },
@@ -292,7 +291,7 @@ describe("buildOtlpPayload", () => {
 		});
 		expect(rl.scopeLogs[0].scope).toEqual({
 			name: "jedwards-site-collector",
-			version: "1.1",
+			version: "1.2",
 		});
 	});
 
@@ -315,6 +314,61 @@ describe("buildOtlpPayload", () => {
 			value: { intValue: "37" },
 		});
 		expect(attrs().some(a => a.key === "engagement.seconds")).toBeFalse();
+	});
+
+	test("carries the bot classification; bot is true for any category", () => {
+		const attrs = (bot: EventContext["bot"]) =>
+			buildOtlpPayload({ type: "hit", path: "/" }, ctx({ bot }), 0)
+				.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
+		const gpt = attrs({
+			name: "GPTBot",
+			operator: "OpenAI",
+			category: "ai_training",
+			verified: "true",
+			datacenter: true,
+		});
+		expect(gpt).toContainEqual({ key: "bot", value: { boolValue: true } });
+		expect(gpt).toContainEqual({
+			key: "bot.name",
+			value: { stringValue: "GPTBot" },
+		});
+		expect(gpt).toContainEqual({
+			key: "bot.operator",
+			value: { stringValue: "OpenAI" },
+		});
+		expect(gpt).toContainEqual({
+			key: "bot.category",
+			value: { stringValue: "ai_training" },
+		});
+		expect(gpt).toContainEqual({
+			key: "bot.verified",
+			value: { stringValue: "true" },
+		});
+		expect(gpt).toContainEqual({
+			key: "net.datacenter",
+			value: { stringValue: "true" },
+		});
+		const dc = attrs({
+			...HUMAN,
+			category: "datacenter",
+			datacenter: true,
+		});
+		expect(dc).toContainEqual({ key: "bot", value: { boolValue: true } });
+		expect(attrs(HUMAN)).toContainEqual({
+			key: "bot",
+			value: { boolValue: false },
+		});
+	});
+
+	test("adds http.status as an int only when a status is given", () => {
+		const attrs = (status?: number) =>
+			buildOtlpPayload({ type: "hit", path: "/", status }, ctx(), 0)
+				.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
+		expect(attrs(404)).toContainEqual({
+			key: "http.status",
+			value: { intValue: "404" },
+		});
+		expect(attrs().some(a => a.key === "http.status")).toBeFalse();
 	});
 
 	test("never carries the full query string or outbound URL", () => {
@@ -354,7 +408,7 @@ describe("buildOtlpPayload", () => {
 					query: "",
 					link: "",
 				},
-				ctx({ referrerHost: "x.com", bot: true }),
+				ctx({ referrerHost: "x.com" }),
 				0
 			)
 		);
