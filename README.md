@@ -24,7 +24,9 @@ Single-page landing site for [jedwards.cc](https://jedwards.cc).
 
 Auto-deploys on push to `main` via Cloudflare Pages. The Pages project is provisioned
 via Terraform at `modules/cloudflare/main.tf` in
-[lilbro-tf](https://github.com/jedwards1230/lilbro-tf).
+[lilbro-tf](https://github.com/jedwards1230/lilbro-tf). There is deliberately no
+`wrangler.toml`: Pages would treat it as the config source and overwrite the
+OpenTofu-managed settings on every deploy (see `CLAUDE.md` § Deploy).
 
 The static `public/404.html` is served automatically on unmatched routes.
 
