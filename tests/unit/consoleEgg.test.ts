@@ -1,10 +1,13 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { hire } from "../../src/consoleEgg";
 import { profile } from "../../src/profile";
 
 describe("hire", () => {
-	const log = spyOn(console, "log").mockImplementation(() => {});
-	afterEach(() => log.mockClear());
+	let log: ReturnType<typeof spyOn>;
+	beforeEach(() => {
+		log = spyOn(console, "log").mockImplementation(() => {});
+	});
+	afterEach(() => log.mockRestore());
 
 	test("returns a string with the profile email", () => {
 		const result = hire();
