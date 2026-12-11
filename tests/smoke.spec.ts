@@ -380,10 +380,18 @@ test.describe("pre-rendered HTML", () => {
 		expect(messages).toEqual([]);
 	});
 
-	test("console greeting logs once and installs hire()", async ({ page }) => {
+	test("console greeting logs once and hire() stays hidden", async ({
+		page,
+	}) => {
+		// m.text() joins every argument, %c style strings included, so keep
+		// the full text for the "never mentions hire" check and read the
+		// format string (first argument) for the exact-greeting check.
 		const logs: string[] = [];
+		const formats: Array<Promise<unknown>> = [];
 		page.on("console", m => {
-			if (m.type() === "log") logs.push(m.text());
+			if (m.type() !== "log") return;
+			logs.push(m.text());
+			formats.push(m.args()[0].jsonValue());
 		});
 		await page.route("**/api/collect", route =>
 			route.fulfill({ status: 204 })
@@ -397,9 +405,15 @@ test.describe("pre-rendered HTML", () => {
 		);
 		await page.waitForLoadState("networkidle");
 
+		const greeting = "You're not supposed to see this.";
+		const lines = (await Promise.all(formats)).map(f =>
+			String(f).replace(/%c/g, "")
+		);
+		expect(lines.filter(l => l === greeting)).toHaveLength(1);
 		expect(
-			logs.filter(t => t.includes("Hey, you opened devtools."))
+			lines.filter(l => l.includes("not supposed to see"))
 		).toHaveLength(1);
+		expect(logs.some(t => t.includes("hire"))).toBe(false);
 		expect(await page.evaluate(() => typeof window.hire)).toBe("function");
 		expect(await page.evaluate(() => window.hire!())).toContain(
 			"justin@jedwards.cc"

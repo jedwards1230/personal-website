@@ -1,4 +1,4 @@
-// A small hello for anyone who opens devtools. Browser-only: main.tsx calls
+// A one-line hello for anyone who opens devtools. Browser-only: main.tsx calls
 // initConsoleEgg() once after hydrating, so none of this runs during the
 // build-time pre-render or touches the page. No events, no network calls.
 
@@ -11,12 +11,11 @@ declare global {
 	}
 }
 
-const REPO = "https://github.com/jedwards1230/personal-website";
+/** The only line logged on page load. */
+export const GREETING = "You're not supposed to see this.";
 
-// Badges carry their own background, so they read the same on light and
-// dark devtools themes; plain lines keep the console's own text color.
-const GREETING_STYLE =
-	"font-size: 18px; font-weight: 700; padding: 4px 10px; border-radius: 6px; background: #2563eb; color: #fff;";
+// Plain on purpose: monospace and dim, no badge or background.
+const GREETING_STYLE = "font-family: monospace; color: #888;";
 const LABEL_STYLE = "font-weight: 700;";
 
 /** Prints a compact contact card and returns a one-line summary. */
@@ -40,18 +39,13 @@ export function hire(p: Profile = profile): string {
 	return `Say hi: ${p.email}`;
 }
 
-/** Logs the greeting and installs window.hire(). Runs once per page load. */
+/**
+ * Logs the greeting and installs window.hire(). Runs once per page load.
+ * hire() is a hidden command: nothing in the console mentions it.
+ */
 export function initConsoleEgg(): void {
 	if (typeof window === "undefined" || window.hire) return;
 	window.hire = () => hire();
 
-	console.log("%c👋 Hey, you opened devtools.", GREETING_STYLE);
-	console.log(
-		`The contact form is just below the fold, or email ${profile.email}.`
-	);
-	console.log(
-		`This site is open source → ${REPO}\n` +
-			"Built as pre-rendered React on Cloudflare Pages, with self-hosted, cookie-free analytics (Pages Function → OTLP → homelab Loki → Grafana).\n" +
-			"Run hire() for a contact card."
-	);
+	console.log(`%c${GREETING}`, GREETING_STYLE);
 }
