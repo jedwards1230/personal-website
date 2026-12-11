@@ -380,18 +380,12 @@ test.describe("pre-rendered HTML", () => {
 		expect(messages).toEqual([]);
 	});
 
-	test("console greeting logs once and hire() stays hidden", async ({
-		page,
-	}) => {
-		// m.text() joins every argument, %c style strings included, so keep
-		// the full text for the "never mentions hire" check and read the
-		// format string (first argument) for the exact-greeting check.
-		const logs: string[] = [];
+	test("console greeting logs once", async ({ page }) => {
+		// m.text() joins every argument, %c style strings included, so read
+		// the format string (first argument) for the exact-text check.
 		const formats: Array<Promise<unknown>> = [];
 		page.on("console", m => {
-			if (m.type() !== "log") return;
-			logs.push(m.text());
-			formats.push(m.args()[0].jsonValue());
+			if (m.type() === "log") formats.push(m.args()[0].jsonValue());
 		});
 		await page.route("**/api/collect", route =>
 			route.fulfill({ status: 204 })
@@ -413,11 +407,6 @@ test.describe("pre-rendered HTML", () => {
 		expect(
 			lines.filter(l => l.includes("not supposed to see"))
 		).toHaveLength(1);
-		expect(logs.some(t => t.includes("hire"))).toBe(false);
-		expect(await page.evaluate(() => typeof window.hire)).toBe("function");
-		expect(await page.evaluate(() => window.hire!())).toContain(
-			"justin@jedwards.cc"
-		);
 	});
 
 	test("head metadata matches the page", async ({ page }) => {

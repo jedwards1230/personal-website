@@ -28,8 +28,8 @@ pre-rendered to static HTML at build time and hydrated in the browser (no server
 .
 ├── src/
 │   ├── App.tsx        # the homepage: splash, contact section, footer
-│   ├── profile.ts     # name, role, email, GitHub, site, summary + links slots rendered by App
-│   ├── consoleEgg.ts  # one-line devtools greeting + hidden window.hire() contact card
+│   ├── profile.ts     # name, role, email, summary + links slots rendered by App
+│   ├── consoleEgg.ts  # one-line devtools console greeting
 │   ├── ContactForm.tsx # contact form → /api/contact
 │   ├── main.tsx       # browser entry: hydrates the pre-rendered #root
 │   ├── entry-server.tsx # build-time render (renderToString) of App
