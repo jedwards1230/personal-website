@@ -380,6 +380,32 @@ test.describe("pre-rendered HTML", () => {
 		expect(messages).toEqual([]);
 	});
 
+	test("console greeting logs once and installs hire()", async ({ page }) => {
+		const logs: string[] = [];
+		page.on("console", m => {
+			if (m.type() === "log") logs.push(m.text());
+		});
+		await page.route("**/api/collect", route =>
+			route.fulfill({ status: 204 })
+		);
+
+		await page.goto("/");
+		await page.waitForFunction(() =>
+			Object.keys(document.getElementById("root")!).some(k =>
+				k.startsWith("__reactContainer")
+			)
+		);
+		await page.waitForLoadState("networkidle");
+
+		expect(
+			logs.filter(t => t.includes("Hey, you opened devtools."))
+		).toHaveLength(1);
+		expect(await page.evaluate(() => typeof window.hire)).toBe("function");
+		expect(await page.evaluate(() => window.hire!())).toContain(
+			"justin@jedwards.cc"
+		);
+	});
+
 	test("head metadata matches the page", async ({ page }) => {
 		await page.goto("/");
 		await expect(page).toHaveTitle("Justin Edwards — Platform Engineer");

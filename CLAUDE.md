@@ -28,7 +28,8 @@ pre-rendered to static HTML at build time and hydrated in the browser (no server
 .
 ├── src/
 │   ├── App.tsx        # the homepage: splash, contact section, footer
-│   ├── profile.ts     # name, role, email, summary + links slots rendered by App
+│   ├── profile.ts     # name, role, email, GitHub, site, summary + links slots rendered by App
+│   ├── consoleEgg.ts  # devtools greeting + window.hire() contact card
 │   ├── ContactForm.tsx # contact form → /api/contact
 │   ├── main.tsx       # browser entry: hydrates the pre-rendered #root
 │   ├── entry-server.tsx # build-time render (renderToString) of App
@@ -67,7 +68,7 @@ previews, AI agents) get the full content; `src/main.tsx` then calls
   `window`, `document`, `navigator` or `location` reads during render (use
   effects/handlers), or hydration will mismatch. The e2e suite fails on any
   console error or warning during hydration.
-- `initAnalytics()` runs once in `main.tsx`, after the hydrate call — never
+- `initAnalytics()` and `initConsoleEgg()` run once in `main.tsx`, after the hydrate call — never
   from a component.
 - The `<title>`, description, OpenGraph/Twitter tags and Person JSON-LD in
   `index.html` repeat the name, role and email from `src/profile.ts`; the
