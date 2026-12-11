@@ -1,15 +1,28 @@
 import ContactForm from "./ContactForm";
+import { profile } from "./profile";
 
 export default function App() {
 	return (
 		<>
 			<main>
 				<section className="page">
-					<p className="name">Justin Edwards</p>
-					<p className="role">Platform Engineer</p>
+					<p className="name">{profile.name}</p>
+					<p className="role">{profile.role}</p>
+					{profile.summary && (
+						<p className="summary">{profile.summary}</p>
+					)}
+					{profile.links.length > 0 && (
+						<ul className="links">
+							{profile.links.map(link => (
+								<li key={link.href}>
+									<a href={link.href}>{link.label}</a>
+								</li>
+							))}
+						</ul>
+					)}
 					<p className="email-wrap">
-						<a className="email" href="mailto:justin@jedwards.cc">
-							justin@jedwards.cc
+						<a className="email" href={`mailto:${profile.email}`}>
+							{profile.email}
 						</a>
 					</p>
 					<a

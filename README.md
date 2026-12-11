@@ -5,6 +5,7 @@ Single-page landing site for [jedwards.cc](https://jedwards.cc).
 ## Stack
 
 - [Vite](https://vite.dev/) + [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
+- Pre-rendered at build time: `bun run build` renders `<App/>` to HTML (`src/entry-server.tsx` via Vite's SSR build, injected by `scripts/prerender.ts`) so the served `index.html` carries the page content for clients that don't run JavaScript; the browser hydrates it. `index.html` also carries the title, description, canonical URL, OpenGraph/Twitter tags and a schema.org `Person` JSON-LD block.
 - Plain CSS — light/dark via `prefers-color-scheme`
 - [Cloudflare Pages](https://pages.cloudflare.com/) hosting
 - Self-hosted analytics: beacon (`src/analytics.ts`) → Pages Function (`functions/api/collect.ts`) → homelab OTLP (Loki/Grafana). Cookieless; the beacon honours GPC/DNT. Set `OTLP_INGEST_URL` and `OTLP_INGEST_TOKEN` on the Pages project — unset, the functions no-op. Beacon events: `pageview`, `email_click`, `outbound_click` (link host only), `engagement` (visible seconds, sent once). Pages middleware (`functions/_middleware.ts`) also logs a server-side `hit` (with `http.status`) for every GET of an HTML document, so crawlers and AI agents that never run JS are counted; humans sending `Sec-GPC: 1` or `DNT: 1` are skipped, bots are always logged. Geo, network, language and device are derived server-side from `request.cf` and request headers; only the `ref` and `utm_*` query params are kept. Every event carries a bot classification (`functions/_lib/bots.ts`): `bot.name`, `bot.operator`, `bot.category` (`ai_training`, `ai_search`, `ai_assistant`, `search`, `social`, `seo`, `monitor`, `scanner`, `headless`, `other`, `datacenter`, or empty for humans), `bot.verified` (client IP inside the operator's published crawler ranges, cached ~24h) and `net.datacenter` (hosting/cloud ASN); `bot` is true for any non-empty category. No IP, full User-Agent, full query or full outbound URL is forwarded — the IP is only compared against the published ranges.
@@ -12,12 +13,12 @@ Single-page landing site for [jedwards.cc](https://jedwards.cc).
 
 ## Scripts
 
-| Command           | What it does                                     |
-| ----------------- | ------------------------------------------------ |
-| `bun run dev`     | Vite dev server on http://localhost:3000         |
-| `bun run build`   | Type-check + production build to `dist/`         |
-| `bun run preview` | Serve the built `dist/` on http://localhost:4173 |
-| `bun run deploy`  | Build + `wrangler pages deploy dist`             |
+| Command           | What it does                                          |
+| ----------------- | ----------------------------------------------------- |
+| `bun run dev`     | Vite dev server on http://localhost:3000              |
+| `bun run build`   | Type-check + production build + pre-render to `dist/` |
+| `bun run preview` | Serve the built `dist/` on http://localhost:4173      |
+| `bun run deploy`  | Build + `wrangler pages deploy dist`                  |
 
 ## Deploy
 
