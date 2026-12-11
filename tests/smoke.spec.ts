@@ -281,6 +281,12 @@ test.describe("pre-rendered HTML", () => {
 		]) {
 			expect(root).toContain(text);
 		}
+		// The no-JS fallback for the (disabled until hydrated) contact form.
+		// Chromium's javaScriptEnabled: false still parses <noscript> as raw
+		// text, so this is checked in the HTML rather than on the page.
+		expect(root).toMatch(
+			/<noscript>[^]*Or email justin@jedwards\.cc[^]*<\/noscript>/
+		);
 	});
 
 	test.describe("with JavaScript disabled", () => {
@@ -298,6 +304,44 @@ test.describe("pre-rendered HTML", () => {
 			await expect(
 				page.getByRole("heading", { name: "Get in touch" })
 			).toBeAttached();
+		});
+
+		test("contact form cannot be submitted before hydration", async ({
+			page,
+		}) => {
+			// Any request that carries what was typed, in the URL or a body.
+			const leaks: string[] = [];
+			page.on("request", req => {
+				const seen = `${req.url()} ${req.postData() ?? ""}`;
+				if (seen.includes("Ada") || seen.includes("secret-message")) {
+					leaks.push(`${req.method()} ${req.url()}`);
+				}
+			});
+
+			await page.goto("/");
+			for (const label of ["Name", "Email", "Message"]) {
+				await expect(page.getByLabel(label)).toBeDisabled();
+			}
+			const send = page.getByRole("button", { name: "Send" });
+			await expect(send).toBeDisabled();
+
+			// Try anyway: force past the actionability checks, then submit.
+			const fills: Array<[string, string]> = [
+				["Name", "Ada"],
+				["Email", "ada@example.com"],
+				["Message", "secret-message"],
+			];
+			for (const [label, value] of fills) {
+				await page
+					.getByLabel(label)
+					.fill(value, { force: true, timeout: 1000 })
+					.catch(() => {});
+			}
+			await send.click({ force: true });
+			await page.waitForLoadState("load");
+
+			expect(new URL(page.url()).search).toBe("");
+			expect(leaks).toEqual([]);
 		});
 	});
 
