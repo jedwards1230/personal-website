@@ -7,6 +7,7 @@ export default tseslint.config(
 	{
 		ignores: [
 			"dist",
+			"dist-ssr",
 			"node_modules",
 			"playwright-report",
 			"test-results",

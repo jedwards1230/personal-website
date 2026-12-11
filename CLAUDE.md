@@ -2,7 +2,8 @@
 
 @CONTRIBUTING.md
 
-Single-page landing site for [jedwards.cc](https://jedwards.cc) — pure SPA, no SSR.
+Single-page landing site for [jedwards.cc](https://jedwards.cc) — a React SPA that is
+pre-rendered to static HTML at build time and hydrated in the browser (no server rendering).
 
 ## Stack
 
@@ -14,11 +15,12 @@ Single-page landing site for [jedwards.cc](https://jedwards.cc) — pure SPA, no
 
 ## Commands
 
-| Command               | Description                                            |
-| --------------------- | ------------------------------------------------------ |
-| `bun run dev`         | Vite dev server on http://localhost:3000               |
-| `bun run preview`     | Serve built `dist/` on http://localhost:4173           |
-| `bun run deploy`      | Build + manual deploy via `wrangler pages deploy dist` |
+| Command           | Description                                            |
+| ----------------- | ------------------------------------------------------ |
+| `bun run dev`     | Vite dev server on http://localhost:3000               |
+| `bun run build`   | Type-check, client build, then pre-render into `dist/` |
+| `bun run preview` | Serve built `dist/` on http://localhost:4173           |
+| `bun run deploy`  | Build + manual deploy via `wrangler pages deploy dist` |
 
 ## Layout
 
@@ -26,8 +28,10 @@ Single-page landing site for [jedwards.cc](https://jedwards.cc) — pure SPA, no
 .
 ├── src/
 │   ├── App.tsx        # the homepage: splash, contact section, footer
+│   ├── profile.ts     # name, role, email, summary + links slots rendered by App
 │   ├── ContactForm.tsx # contact form → /api/contact
-│   ├── main.tsx       # React entry
+│   ├── main.tsx       # browser entry: hydrates the pre-rendered #root
+│   ├── entry-server.tsx # build-time render (renderToString) of App
 │   └── index.css      # Plain CSS (variables + prefers-color-scheme)
 ├── functions/
 │   ├── _middleware.ts # server-side `hit` events for HTML document GETs
@@ -42,11 +46,32 @@ Single-page landing site for [jedwards.cc](https://jedwards.cc) — pure SPA, no
 ├── tests/
 │   ├── smoke.spec.ts  # Playwright smoke
 │   └── unit/          # `bun run test:unit` (collector, middleware, bot logic)
-├── index.html         # Vite entry
+├── scripts/
+│   └── prerender.ts   # post-build: injects entry-server's HTML into dist/index.html
+├── index.html         # Vite entry + head metadata (title, OG/Twitter, JSON-LD)
 ├── vite.config.ts
 ├── wrangler.toml
 └── .github/workflows/ci.yml
 ```
+
+## Pre-rendering
+
+`bun run build` runs `vite build`, then `vite build --ssr src/entry-server.tsx`
+(to the gitignored `dist-ssr/`), then `scripts/prerender.ts`, which replaces the
+empty `<div id="root"></div>` in `dist/index.html` with `renderToString(<App/>)`
+and deletes `dist-ssr/`. Clients that never run JavaScript (crawlers, link
+previews, AI agents) get the full content; `src/main.tsx` then calls
+`hydrateRoot` (or `createRoot` when `#root` is empty, as under `bun run dev`).
+
+- `App.tsx` is the only source of page content. Keep its render pure: no
+  `window`, `document`, `navigator` or `location` reads during render (use
+  effects/handlers), or hydration will mismatch. The e2e suite fails on any
+  console error or warning during hydration.
+- `initAnalytics()` runs once in `main.tsx`, after the hydrate call — never
+  from a component.
+- The `<title>`, description, OpenGraph/Twitter tags and Person JSON-LD in
+  `index.html` repeat the name, role and email from `src/profile.ts`; the
+  "head metadata matches the page" e2e test fails if they drift.
 
 ## Deploy
 
@@ -74,7 +99,7 @@ bun run dev -- --port 9875
 # so screenshots are never committed.
 ```
 
-This site is a **static SPA** — `src/App.tsx` renders the entire homepage: the
+This site is a **pre-rendered SPA** — `src/App.tsx` renders the entire homepage: the
 full-viewport splash (name, role, email, scroll hint) and, below the fold, the
 contact form and privacy footer. The Vite dev server renders the full UI on its
 own, so **no seeded fixtures or mock data are required** (it does not run the

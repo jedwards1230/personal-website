@@ -196,6 +196,14 @@ test.describe("homepage", () => {
 
 		await page.goto("/?utm_source=Smoke&ref=test");
 		await expect.poll(() => events.map(e => e.type)).toEqual(["pageview"]);
+		// Exactly one pageview per load, even once hydration has finished.
+		await page.waitForFunction(() =>
+			Object.keys(document.getElementById("root")!).some(k =>
+				k.startsWith("__reactContainer")
+			)
+		);
+		await page.waitForLoadState("networkidle");
+		expect(events.map(e => e.type)).toEqual(["pageview"]);
 		expect(events[0]).toEqual({
 			type: "pageview",
 			path: "/",
@@ -254,5 +262,162 @@ test.describe("homepage", () => {
 			]);
 		expect(events[3].seconds).toBeGreaterThanOrEqual(1);
 		expect(Number.isInteger(events[3].seconds)).toBe(true);
+	});
+});
+
+test.describe("pre-rendered HTML", () => {
+	test("served HTML carries the content without JavaScript", async ({
+		request,
+	}) => {
+		const res = await request.get("/");
+		expect(res.status()).toBe(200);
+		const html = await res.text();
+		const root = html.slice(html.indexOf('<div id="root">'));
+		for (const text of [
+			"Justin Edwards",
+			"Platform Engineer",
+			"justin@jedwards.cc",
+			"Get in touch",
+		]) {
+			expect(root).toContain(text);
+		}
+		// The no-JS fallback for the (disabled until hydrated) contact form.
+		// Chromium's javaScriptEnabled: false still parses <noscript> as raw
+		// text, so this is checked in the HTML rather than on the page.
+		expect(root).toMatch(
+			/<noscript>[^]*Or email justin@jedwards\.cc[^]*<\/noscript>/
+		);
+	});
+
+	test.describe("with JavaScript disabled", () => {
+		test.use({ javaScriptEnabled: false });
+
+		test("renders name, role, email and contact heading", async ({
+			page,
+		}) => {
+			await page.goto("/");
+			await expect(page.getByText("Justin Edwards")).toBeVisible();
+			await expect(page.getByText("Platform Engineer")).toBeVisible();
+			await expect(
+				page.getByRole("link", { name: "justin@jedwards.cc" })
+			).toHaveAttribute("href", "mailto:justin@jedwards.cc");
+			await expect(
+				page.getByRole("heading", { name: "Get in touch" })
+			).toBeAttached();
+		});
+
+		test("contact form cannot be submitted before hydration", async ({
+			page,
+		}) => {
+			// Any request that carries what was typed, in the URL or a body.
+			const leaks: string[] = [];
+			page.on("request", req => {
+				const seen = `${req.url()} ${req.postData() ?? ""}`;
+				if (seen.includes("Ada") || seen.includes("secret-message")) {
+					leaks.push(`${req.method()} ${req.url()}`);
+				}
+			});
+
+			await page.goto("/");
+			for (const label of ["Name", "Email", "Message"]) {
+				await expect(page.getByLabel(label)).toBeDisabled();
+			}
+			const send = page.getByRole("button", { name: "Send" });
+			await expect(send).toBeDisabled();
+
+			// Try anyway: force past the actionability checks, then submit.
+			const fills: Array<[string, string]> = [
+				["Name", "Ada"],
+				["Email", "ada@example.com"],
+				["Message", "secret-message"],
+			];
+			for (const [label, value] of fills) {
+				await page
+					.getByLabel(label)
+					.fill(value, { force: true, timeout: 1000 })
+					.catch(() => {});
+			}
+			await send.click({ force: true });
+			await page.waitForLoadState("load");
+
+			expect(new URL(page.url()).search).toBe("");
+			expect(leaks).toEqual([]);
+		});
+	});
+
+	test("hydrates without errors or warnings", async ({ page }) => {
+		const messages: string[] = [];
+		page.on("pageerror", e => messages.push(`pageerror: ${e.message}`));
+		page.on("console", m => {
+			if (m.type() === "error" || m.type() === "warning") {
+				messages.push(`${m.type()}: ${m.text()}`);
+			}
+		});
+		await page.route("**/api/collect", route =>
+			route.fulfill({ status: 204 })
+		);
+
+		await page.goto("/");
+		// React marks the container once hydrateRoot has attached to it.
+		await page.waitForFunction(() =>
+			Object.keys(document.getElementById("root")!).some(k =>
+				k.startsWith("__reactContainer")
+			)
+		);
+		// The hydrated form is live: React state drives the status text.
+		await page.route("**/api/contact", route =>
+			route.fulfill({ status: 204 })
+		);
+		await page.getByLabel("Name").fill("Ada");
+		await page.getByLabel("Email").fill("ada@example.com");
+		await page.getByLabel("Message").fill("Hi");
+		await page.getByRole("button", { name: "Send" }).click();
+		await expect(page.getByRole("status")).toHaveText(
+			/your message was sent/
+		);
+		await page.waitForLoadState("networkidle");
+
+		expect(messages).toEqual([]);
+	});
+
+	test("head metadata matches the page", async ({ page }) => {
+		await page.goto("/");
+		await expect(page).toHaveTitle("Justin Edwards — Platform Engineer");
+		const name = await page.locator(".name").textContent();
+		const role = await page.locator(".role").textContent();
+		const email = await page.locator(".email").textContent();
+		expect(await page.title()).toBe(`${name} — ${role}`);
+
+		const meta = (sel: string) => page.locator(sel).getAttribute("content");
+		expect(await meta('meta[property="og:title"]')).toBe(
+			`${name} — ${role}`
+		);
+		expect(await meta('meta[name="twitter:title"]')).toBe(
+			`${name} — ${role}`
+		);
+		expect(await meta('meta[property="og:type"]')).toBe("profile");
+		expect(await meta('meta[property="og:url"]')).toBe(
+			"https://jedwards.cc/"
+		);
+		expect(await meta('meta[name="description"]')).toBeTruthy();
+		await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+			"href",
+			"https://jedwards.cc/"
+		);
+
+		const ld = JSON.parse(
+			(await page
+				.locator('script[type="application/ld+json"]')
+				.textContent()) ?? "{}"
+		);
+		expect(ld).toEqual({
+			"@context": "https://schema.org",
+			"@type": "Person",
+			name,
+			jobTitle: role,
+			email,
+			url: "https://jedwards.cc/",
+			sameAs: ["https://github.com/jedwards1230"],
+		});
 	});
 });

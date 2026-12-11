@@ -178,6 +178,12 @@ main {
 	max-width: 28rem;
 }
 
+/* Groups the fields only so they can be disabled together; the form's flex
+   layout applies to the fields as if the fieldset weren't there. */
+.contact-fields {
+	display: contents;
+}
+
 .field {
 	display: flex;
 	flex-direction: column;
