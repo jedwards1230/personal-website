@@ -12,7 +12,7 @@
 		"format": "prettier --write . --ignore-path .gitignore",
 		"test:unit": "bun test tests/unit",
 		"test:e2e": "playwright test",
-		"deploy": "bun run build && wrangler pages deploy dist"
+		"deploy": "bun run build && wrangler pages deploy dist --project-name=personal-website"
 	},
 	"dependencies": {
 		"react": "^19.3.0",

@@ -50,7 +50,6 @@ pre-rendered to static HTML at build time and hydrated in the browser (no server
 │   └── prerender.ts   # post-build: injects entry-server's HTML into dist/index.html
 ├── index.html         # Vite entry + head metadata (title, OG/Twitter, JSON-LD)
 ├── vite.config.ts
-├── wrangler.toml
 └── .github/workflows/ci.yml
 ```
 
@@ -79,6 +78,15 @@ Cloudflare Pages auto-deploys on push to `main`. The Pages build image must be V
 (V2 is hardcoded to Node 18, which can't run Vite 8). The CF Pages project is
 provisioned in [lilbro-tf](https://github.com/jedwards1230/lilbro-tf) at
 `modules/cloudflare/main.tf` — change image/build settings there, not in the dashboard.
+
+**Don't add a `wrangler.toml` with `pages_build_output_dir`.** Pages treats that file as
+the project's configuration source on every git deploy. It then overwrites the
+OpenTofu-managed settings: it drops the production `ENVIRONMENT` / `NODE_VERSION` /
+`BUN_VERSION` vars and the `nodejs_compat` flag, which leaves lilbro-tf with permanent
+drift (jedwards1230/lilbro-tf#97). The build output dir lives in OpenTofu's
+`build_config`. Local commands pass what they need as flags instead:
+`bun run deploy` passes `--project-name`, and the e2e `wrangler pages dev` in
+`playwright.config.ts` passes the compatibility date and flags.
 
 ## CI
 
