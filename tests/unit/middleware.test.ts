@@ -217,13 +217,10 @@ describe("logHit", () => {
 		expect(attrsOf(sent[1].body)["bot.category"]).toBe("datacenter");
 	});
 
-	test("logs a browser UA on a probe path as a scanner, even with GPC", async () => {
+	test("logs a browser UA on a probe path as a scanner", async () => {
 		const { deps, sent } = captureDeps();
 		const ok = await logHit(
-			req("/console/.git/config", {
-				"user-agent": CHROME,
-				"sec-gpc": "1",
-			}),
+			req("/console/.git/config", { "user-agent": CHROME }),
 			CF,
 			200,
 			ENV,
@@ -237,6 +234,42 @@ describe("logHit", () => {
 		expect(attrs["bot.name"]).toBe("path-probe");
 		expect(attrs["net.datacenter"]).toBe("false");
 		expect(attrs["url.path"]).toBe("/console/.git/config");
+	});
+
+	test.each([
+		["/console/.git/config", 200, { "sec-gpc": "1" }],
+		["/no-such-page", 404, { "sec-gpc": "1" }],
+		["/.git/HEAD", 404, { dnt: "1" }],
+	])(
+		"skips a GPC/DNT browser on %s (%p) instead of logging a scanner",
+		async (path, status, headers) => {
+			const { deps, sent } = captureDeps();
+			const ok = await logHit(
+				req(path, { "user-agent": CHROME, ...headers }),
+				CF,
+				status,
+				ENV,
+				0,
+				deps
+			);
+			expect(ok).toBe(false);
+			expect(sent).toHaveLength(0);
+		}
+	);
+
+	test("still logs a GPC datacenter client on a probe path as a scanner", async () => {
+		const { deps, sent } = captureDeps();
+		await logHit(
+			req("/.git/config", { "user-agent": CHROME, "sec-gpc": "1" }),
+			{ asn: 16509 },
+			404,
+			ENV,
+			0,
+			deps
+		);
+		const attrs = attrsOf(sent[0].body);
+		expect(attrs["bot.category"]).toBe("scanner");
+		expect(attrs["net.datacenter"]).toBe("true");
 	});
 
 	test("logs a 404 from a browser UA as a scanner", async () => {

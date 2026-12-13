@@ -8,10 +8,13 @@
  *
  * Page serving always comes first: the response is produced by `next()`, the
  * hit is built and sent inside `waitUntil`, and every failure is swallowed.
- * Humans who send Sec-GPC or DNT are not logged; bots always are. A client
- * with no bot User-Agent that requests a known probe path (`/.git`, `/.env`,
- * `/wp-*`, …) or gets a 404 is logged as a `scanner` (`path-probe`), since
- * real visitors do not land on missing pages.
+ * Clients with no bot User-Agent on a non-hosting ASN that send Sec-GPC or
+ * DNT are never logged, whatever the path or status. User-Agent bots and
+ * `datacenter` clients are always logged. Otherwise, a client with no bot
+ * User-Agent that requests a known probe path (`/.git`, `/.env`, `/wp-*`, …)
+ * or gets a 404 is logged as a `scanner` (`path-probe`), since real visitors
+ * do not land on missing pages. The GPC/DNT check runs before that
+ * reclassification, so a person's preference always wins.
  */
 
 import { type BotDeps, classifyHit } from "./_lib/bots";
@@ -78,17 +81,19 @@ export async function logHit(
 			},
 			deps
 		);
+		// GPC/DNT is a person's preference, so it is checked against the
+		// User-Agent/ASN classification, before any probe reclassification:
+		// a human with GPC who lands on a missing page is not logged.
+		// User-Agent bots and `datacenter` clients are always logged.
+		if (derived.bot.category === "" && prefersNoTracking(request.headers)) {
+			return false;
+		}
 		// Probe paths and 404s mark an otherwise human-looking client as a
-		// scanner. This runs before the GPC/DNT check so probes are always
-		// logged.
+		// scanner.
 		const ctx = {
 			...derived,
 			bot: classifyHit(derived.bot, url.pathname, status),
 		};
-		// GPC/DNT is a person's preference; bots are always logged.
-		if (ctx.bot.category === "" && prefersNoTracking(request.headers)) {
-			return false;
-		}
 		const payload = buildOtlpPayload(
 			{
 				type: "hit",
