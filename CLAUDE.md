@@ -37,7 +37,7 @@ pre-rendered to static HTML at build time and hydrated in the browser (no server
 ├── functions/
 │   ├── _middleware.ts # server-side `hit` events for HTML document GETs
 │   ├── _lib/
-│   │   ├── bots.ts      # UA → bot name/operator/category, IP-range verification, datacenter ASNs
+│   │   ├── bots.ts      # UA → bot name/operator/category, IP-range verification, datacenter ASNs, hit probe-path → scanner
 │   │   └── telemetry.ts # shared event derivation + OTLP builder/sender
 │   └── api/
 │       ├── collect.ts # Pages Function: analytics beacon → homelab OTLP logs
