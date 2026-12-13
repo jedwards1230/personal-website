@@ -12,6 +12,9 @@
  *   else and is never returned.
  * - Traffic with no bot User-Agent from a hosting/cloud ASN is classified as
  *   `datacenter`.
+ * - For server-side `hit` events only, a client with no bot User-Agent that
+ *   requests a known probe path or gets a 404 is reclassified as `scanner`
+ *   (`path-probe`) by `classifyHit`.
  */
 
 export type BotCategory =
@@ -454,8 +457,11 @@ export function classifyUserAgentBot(ua: string | null | undefined): {
 // ---------------------------------------------------------------------------
 
 /**
- * Hosting/cloud networks where a real person browsing is rare. Consumer ISPs,
- * Cloudflare (WARP) and VPN-heavy carriers (M247, Datacamp) are deliberately
+ * Hosting/cloud networks where a real person browsing is rare, plus
+ * internet-wide research scanners. Hand-maintained: add a network only after
+ * confirming its holder is a hosting provider or scanner, not an eyeball ISP.
+ * Consumer ISPs, Cloudflare (WARP), VPN-heavy carriers (M247, Datacamp,
+ * code200) and transit networks (Hurricane Electric, Cogent) are deliberately
  * left out so privacy-conscious humans are not counted as bots.
  */
 export const DATACENTER_ASNS: ReadonlyMap<number, string> = new Map([
@@ -501,11 +507,94 @@ export const DATACENTER_ASNS: ReadonlyMap<number, string> = new Map([
 	[210644, "Aeza"],
 	[36007, "Kamatera"],
 	[199524, "G-Core Labs"],
+	[8560, "IONOS"],
+	[214996, "netcup"],
+	[59253, "Leaseweb Asia Pacific"],
+	[48090, "Techoff SRV"],
+	[214783, "DedicatedNodes"],
+	[209413, "Dedik Services"],
+	[18779, "EGIHosting"],
+	[218785, "TC Datacenter"],
+	[62874, "Web2Objects"],
+	[138915, "Kaopu Cloud HK"],
+	[64286, "LogicWeb"],
+	[201814, "MEVSPACE"],
+	[154896, "Griya Cloud Server"],
+	[49581, "Tube-Hosting"],
+	[212286, "LonConnect"],
+	[53107, "EVEO"],
+	[210558, "1337 Services"],
+	[20278, "Nexeon"],
+	[30860, "Virtual Systems"],
+	[403005, "Blatant (Ghosty Networks)"],
+	// Internet-wide research scanners
+	[22168, "Shadowserver"],
+	[213412, "ONYPHE"],
 ]);
 
 export function isDatacenterAsn(asn: string): boolean {
 	if (!/^\d+$/.test(asn)) return false;
 	return DATACENTER_ASNS.has(Number(asn));
+}
+
+// ---------------------------------------------------------------------------
+// Path probes (hit events only)
+// ---------------------------------------------------------------------------
+
+/**
+ * Paths that only vulnerability scanners and secret harvesters request:
+ * VCS metadata, dotfiles holding credentials, Vite dev-server file reads,
+ * WordPress/PHP endpoints and framework debug consoles. Matched anywhere in
+ * the lower-cased path, because scanners prefix them freely (`/console/`,
+ * `/vite/`, `/admin/`, …). The site serves nothing under `/.well-known/`, so
+ * the whole prefix is listed; add an exception here if it ever does.
+ */
+export const PROBE_PATH_PATTERNS: readonly RegExp[] = [
+	/\/\.(?:git|svn|hg|aws|ssh)(?:\/|$)/,
+	/\/\.env/,
+	/\/\.ds_store(?:\/|$)/,
+	/\/@fs\//,
+	/\/wp-/,
+	/\/xmlrpc/,
+	/\.php(?:\/|$)/,
+	/\/cgi-bin(?:\/|$)/,
+	/\/phpmyadmin/,
+	/\/actuator(?:\/|$)/,
+	/\/server-status(?:\/|$)/,
+	/\/debug\//,
+	/\/telescope(?:\/|$)/,
+	/\/__proxy/,
+	/\/vendor\/phpunit/,
+	/\/\.well-known\//,
+];
+
+export function isProbePath(path: string): boolean {
+	const p = path.toLowerCase();
+	return PROBE_PATH_PATTERNS.some(re => re.test(p));
+}
+
+/**
+ * Refine a `hit` classification with the request path and response status.
+ * A client the User-Agent table did not match (human or `datacenter`) that
+ * requests a probe path or gets a 404 is a `scanner` named `path-probe`:
+ * real visitors reach the site's pages, not missing ones. `datacenter` is
+ * kept as is, and clients matched by User-Agent are returned unchanged.
+ * Beacon events never go through this; they run JS and keep `classifyClient`.
+ */
+export function classifyHit(
+	bot: BotInfo,
+	path: string,
+	status: number
+): BotInfo {
+	if (bot.category !== "" && bot.category !== "datacenter") return bot;
+	if (status !== 404 && !isProbePath(path)) return bot;
+	return {
+		name: "path-probe",
+		operator: "",
+		category: "scanner",
+		verified: "",
+		datacenter: bot.datacenter,
+	};
 }
 
 // ---------------------------------------------------------------------------

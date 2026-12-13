@@ -4,8 +4,11 @@ import {
 	type BotDeps,
 	cidrContains,
 	classifyClient,
+	classifyHit,
+	HUMAN,
 	classifyUserAgentBot,
 	isDatacenterAsn,
+	isProbePath,
 	parseCidr,
 	parseIp,
 	parseRangeFile,
@@ -496,6 +499,20 @@ describe("isDatacenterAsn", () => {
 		["51167", true],
 		["12876", true],
 		["60781", true],
+		// Hosting and scanner networks seen probing the site
+		...[
+			48090, 22168, 213412, 8560, 214783, 209413, 18779, 218785, 62874,
+			138915, 64286, 214996, 59253, 201814, 154896, 49581, 212286, 53107,
+			210558, 20278, 30860, 403005,
+		].map(asn => [String(asn), true] as [string, boolean]),
+		// Transit (Hurricane Electric, Cogent) and VPN/proxy infrastructure
+		// (M247, code200) stay out on purpose
+		["6939", false],
+		["174", false],
+		["9009", false],
+		["393886", false],
+		["395954", false],
+		["47007", false],
 		// Consumer ISPs, Cloudflare WARP, empty and junk
 		["7922", false],
 		["7018", false],
@@ -611,5 +628,112 @@ describe("classifyClient", () => {
 			deps
 		);
 		expect(JSON.stringify(got)).not.toContain("20.171.206.99");
+	});
+});
+
+describe("isProbePath", () => {
+	test.each([
+		"/.git/config",
+		"/.git/HEAD",
+		"/console/.git/config",
+		"/.svn/entries",
+		"/.hg/store",
+		"/.env",
+		"/.env.production",
+		"/api/.env.local",
+		"/.aws/credentials",
+		"/.ssh/id_rsa",
+		"/.DS_Store",
+		"/@fs/proc/self/environ",
+		"/vite/@fs/proc/self/environ",
+		"/admin/@fs/etc/passwd",
+		"/wp-login.php",
+		"/wp-admin/",
+		"/wp-json/wp/v2/users",
+		"/wp-json/gravitysmtp/v1/tests/mock-data",
+		"/blog/wp-includes/wlwmanifest.xml",
+		"/xmlrpc.php",
+		"/index.php",
+		"/index.php/foo",
+		"/cgi-bin/luci",
+		"/phpMyAdmin/",
+		"/actuator/env",
+		"/server-status",
+		"/debug/default/view",
+		"/telescope/requests",
+		"/__proxy/x",
+		"/vendor/phpunit/phpunit/src/Util/PHP/eval-stdin.php",
+		"/.well-known/stripe/",
+		"/.well-known/security.txt",
+	])("%s is a probe", path => {
+		expect(isProbePath(path)).toBe(true);
+	});
+
+	test.each([
+		"/",
+		"/index.html",
+		"/about",
+		"/projects/env-loader",
+		"/gitops",
+		"/debugging-notes",
+		"/telescopes",
+		"/wp",
+	])("%s is not a probe", path => {
+		expect(isProbePath(path)).toBe(false);
+	});
+});
+
+describe("classifyHit", () => {
+	const DATACENTER = {
+		...HUMAN,
+		category: "datacenter" as const,
+		datacenter: true,
+	};
+	const GOOGLEBOT = {
+		name: "Googlebot",
+		operator: "Google",
+		category: "search" as const,
+		verified: "true" as const,
+		datacenter: true,
+	};
+	const PROBE = {
+		name: "path-probe",
+		operator: "",
+		category: "scanner",
+		verified: "",
+	};
+
+	test("a human on a probe path is a scanner", () => {
+		expect(classifyHit(HUMAN, "/.git/config", 200)).toEqual({
+			...PROBE,
+			datacenter: false,
+		});
+	});
+
+	test("a human on / with 200 stays human", () => {
+		expect(classifyHit(HUMAN, "/", 200)).toEqual(HUMAN);
+	});
+
+	test("a 404 on an ordinary-looking path is a scanner", () => {
+		expect(classifyHit(HUMAN, "/workspaces/foo", 404)).toEqual({
+			...PROBE,
+			datacenter: false,
+		});
+	});
+
+	test("datacenter traffic on a probe path keeps net.datacenter", () => {
+		expect(classifyHit(DATACENTER, "/@fs/proc/self/environ", 404)).toEqual({
+			...PROBE,
+			datacenter: true,
+		});
+	});
+
+	test("datacenter traffic on a real page stays datacenter", () => {
+		expect(classifyHit(DATACENTER, "/", 200)).toEqual(DATACENTER);
+	});
+
+	test("a User-Agent bot keeps its classification on a probe path or 404", () => {
+		expect(classifyHit(GOOGLEBOT, "/.git/config", 404)).toEqual(GOOGLEBOT);
+		expect(classifyHit(GOOGLEBOT, "/missing", 404)).toEqual(GOOGLEBOT);
 	});
 });

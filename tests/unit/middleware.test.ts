@@ -217,6 +217,69 @@ describe("logHit", () => {
 		expect(attrsOf(sent[1].body)["bot.category"]).toBe("datacenter");
 	});
 
+	test("logs a browser UA on a probe path as a scanner, even with GPC", async () => {
+		const { deps, sent } = captureDeps();
+		const ok = await logHit(
+			req("/console/.git/config", {
+				"user-agent": CHROME,
+				"sec-gpc": "1",
+			}),
+			CF,
+			200,
+			ENV,
+			0,
+			deps
+		);
+		expect(ok).toBe(true);
+		const attrs = attrsOf(sent[0].body);
+		expect(attrs["bot"]).toBe(true);
+		expect(attrs["bot.category"]).toBe("scanner");
+		expect(attrs["bot.name"]).toBe("path-probe");
+		expect(attrs["net.datacenter"]).toBe("false");
+		expect(attrs["url.path"]).toBe("/console/.git/config");
+	});
+
+	test("logs a 404 from a browser UA as a scanner", async () => {
+		const { deps, sent } = captureDeps();
+		await logHit(
+			req("/workspaces/demo", { "user-agent": CHROME }),
+			{ asn: 16509 },
+			404,
+			ENV,
+			0,
+			deps
+		);
+		const attrs = attrsOf(sent[0].body);
+		expect(attrs["bot.category"]).toBe("scanner");
+		expect(attrs["bot.name"]).toBe("path-probe");
+		expect(attrs["net.datacenter"]).toBe("true");
+		expect(attrs["http.status"]).toBe("404");
+	});
+
+	test("keeps a browser UA on / with 200 human", async () => {
+		const { deps, sent } = captureDeps();
+		await logHit(req("/", { "user-agent": CHROME }), CF, 200, ENV, 0, deps);
+		expect(attrsOf(sent[0].body)["bot.category"]).toBe("");
+	});
+
+	test("keeps the User-Agent classification of a known bot on a probe path", async () => {
+		const { deps, sent } = captureDeps();
+		await logHit(
+			req("/.git/config", {
+				"user-agent": GPTBOT,
+				"cf-connecting-ip": "20.171.206.3",
+			}),
+			{ asn: 8075 },
+			404,
+			ENV,
+			0,
+			deps
+		);
+		const attrs = attrsOf(sent[0].body);
+		expect(attrs["bot.name"]).toBe("GPTBot");
+		expect(attrs["bot.category"]).toBe("ai_training");
+	});
+
 	test("never rejects when the ingest is down", async () => {
 		const { deps } = captureDeps({ failOtlp: true });
 		expect(
