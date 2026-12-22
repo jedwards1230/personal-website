@@ -19,7 +19,7 @@ export default defineConfig({
 		// exercises the same 404.html fallback behavior that production
 		// Cloudflare Pages provides. Vite preview returns 200 + index.html
 		// for unmatched routes, which would mask 404-handling regressions.
-		// The repo has no wrangler.toml (see CLAUDE.md § Deploy), so the
+		// The repo has no wrangler.toml (see AGENTS.md § Deploy), so the
 		// runtime settings production uses are passed here instead.
 		command:
 			"bunx wrangler pages dev dist --port 4173 --ip 127.0.0.1 --compatibility-date=2024-07-29 --compatibility-flags=nodejs_compat",
