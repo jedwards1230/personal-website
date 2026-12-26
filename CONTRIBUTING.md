@@ -22,6 +22,9 @@ bun install --frozen-lockfile
 bun run lint
 bun run typecheck
 
+# Pages Functions unit tests (Bun)
+bun run test:unit
+
 # Production build
 bun run build
 
@@ -32,7 +35,15 @@ bun run test:e2e
 bun run format
 ```
 
-CI runs `lint`, `typecheck`, and `build` in the `build` job, then `test:e2e` in a separate `e2e` job that needs `build` to succeed first.
+In [CI](.github/workflows/ci.yml), `build` runs `lint`, `typecheck`,
+`test:unit`, and `build`. The dependent `e2e` job builds independently
+and runs Playwright against `dist/` through Wrangler Pages dev.
+
+For contact failures, the [smoke test](tests/smoke.spec.ts) intercepts
+`/api/contact` with a `503` and checks that the error leaves the typed message
+in place. The [contact unit tests](tests/unit/contact.test.ts) stub upstream
+`fetch` and expect a `502` on both non-2xx responses and thrown errors. These
+checks do not deliver a contact request.
 
 ## Documentation
 
@@ -41,6 +52,9 @@ Keep documentation current as part of the change, not as a follow-up — update 
 ## Before you open a PR
 
 - Make sure all CI checks pass locally first — run the formatter, linter, and tests.
+- For UI changes, run [Firefox Visual Verification](AGENTS.md#visual-verification)
+  alongside the relevant automated checks. Embed inspected captures in the PR
+  before review, or state the limitation and exact reproduction steps.
 
 ## Branching & commits
 

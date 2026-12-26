@@ -1,6 +1,6 @@
 # personal-website
 
-@CONTRIBUTING.md
+See [CONTRIBUTING](CONTRIBUTING.md) for local checks and PR preparation.
 
 Single-page landing site for [jedwards.cc](https://jedwards.cc) — a React SPA that is
 pre-rendered to static HTML at build time and hydrated in the browser (no server rendering).
@@ -22,37 +22,22 @@ pre-rendered to static HTML at build time and hydrated in the browser (no server
 | `bun run preview` | Serve built `dist/` on http://localhost:4173           |
 | `bun run deploy`  | Build + manual deploy via `wrangler pages deploy dist` |
 
-## Layout
+## Task map
 
-```
-.
-├── src/
-│   ├── App.tsx        # the homepage: splash, contact section, footer
-│   ├── profile.ts     # name, role, email, summary + links slots rendered by App
-│   ├── consoleEgg.ts  # one-line devtools console greeting
-│   ├── ContactForm.tsx # contact form → /api/contact
-│   ├── main.tsx       # browser entry: hydrates the pre-rendered #root
-│   ├── entry-server.tsx # build-time render (renderToString) of App
-│   └── index.css      # Plain CSS (variables + prefers-color-scheme)
-├── functions/
-│   ├── _middleware.ts # server-side `hit` events for HTML document GETs
-│   ├── _lib/
-│   │   ├── bots.ts      # UA → bot name/operator/category, IP-range verification, datacenter ASNs, hit probe-path → scanner
-│   │   └── telemetry.ts # shared event derivation + OTLP builder/sender
-│   └── api/
-│       ├── collect.ts # Pages Function: analytics beacon → homelab OTLP logs
-│       └── contact.ts # Pages Function: contact form → homelab PostgREST
-├── public/            # static assets (favicon); _routes.json keeps /assets/* off Functions
-│   └── 404.html       # CF Pages 404 fallback
-├── tests/
-│   ├── smoke.spec.ts  # Playwright smoke
-│   └── unit/          # `bun run test:unit` (collector, middleware, bot logic)
-├── scripts/
-│   └── prerender.ts   # post-build: injects entry-server's HTML into dist/index.html
-├── index.html         # Vite entry + head metadata (title, OG/Twitter, JSON-LD)
-├── vite.config.ts
-└── .github/workflows/ci.yml
-```
+- Contact delivery or analytics → [Pages Functions](#pages-functions).
+- Static HTML, metadata, or browser hydration → [Pre-rendering](#pre-rendering).
+- Styling or contact interaction → [Visual Verification](#visual-verification).
+- Hosting configuration → [Deploy](#deploy).
+
+## Pages Functions
+
+[`functions/api/contact.ts`](functions/api/contact.ts) handles `/api/contact`;
+[`src/ContactForm.tsx`](src/ContactForm.tsx) owns the browser form and its status.
+For analytics, start at [`functions/_middleware.ts`](functions/_middleware.ts)
+(document hits) or [`functions/api/collect.ts`](functions/api/collect.ts)
+(beacons); shared event and bot handling lives in `functions/_lib/`.
+Vite does not run Pages Functions. Use [unit and smoke checks](CONTRIBUTING.md#build-test--lint)
+without live delivery.
 
 ## Pre-rendering
 
@@ -89,11 +74,6 @@ drift (jedwards1230/lilbro-tf#97). The build output dir lives in OpenTofu's
 `bun run deploy` passes `--project-name`, and the e2e `wrangler pages dev` in
 `playwright.config.ts` passes the compatibility date and flags.
 
-## CI
-
-`.github/workflows/ci.yml` runs lint, typecheck, build, and Playwright e2e on every
-PR (both jobs install and build independently). Both must be green before merging.
-
 ## Visual Verification
 
 For CSS/layout/rendered-output changes, verify visually before a PR (skip for
@@ -111,9 +91,10 @@ bun run dev -- --port 9875
 This site is a **pre-rendered SPA** — `src/App.tsx` renders the entire homepage: the
 full-viewport splash (name, role, email, scroll hint) and, below the fold, the
 contact form and privacy footer. The Vite dev server renders the full UI on its
-own, so **no seeded fixtures or mock data are required** (it does not run the
-Pages Functions, so a form submit there shows the error state). The only route
-is `/`.
+own, so no seeded data is needed for layout. Inspect the contact section as
+well as the splash in both themes. Don't submit to a live site. To exercise
+the form in a browser, intercept `/api/contact` before submission and return
+a synthetic `503`; the error status should appear and the message remain.
 
 **Dark mode** is driven purely by `prefers-color-scheme` in `src/index.css`
 (there is no `data-theme` toggle). To screenshot dark mode via Playwright MCP,
@@ -126,11 +107,14 @@ browser binary (for the MCP server) and chromium (for the automated suite below)
 so `browser_navigate` and `test:e2e` both work without manual setup; locally,
 run `bunx playwright install firefox chromium` once.
 
-This interactive visual check is **separate from the automated `test:e2e`
-suite**: `bun run test:e2e` runs `tests/smoke.spec.ts` against `chromium` via
-`wrangler pages dev` on the built `dist/` (to exercise the production 404.html
-fallback), while visual verification drives the live Vite dev server in firefox
-for ad-hoc screenshots. They complement each other — neither replaces the other.
+Pair the Firefox theme inspection with the [Chromium smoke and Bun unit
+checks](CONTRIBUTING.md#build-test--lint). The former intercepts contact
+delivery at the browser; the latter stubs upstream `fetch` and exercises
+the Pages Function. Neither sends real contact requests or proves delivery.
+
+For visible changes, inspect the captures and embed them with theme, browser,
+and viewport labels in the GitHub PR description before review. If unavailable,
+give exact repro steps and report what you verified.
 
 ## Conventions
 
