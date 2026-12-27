@@ -24,10 +24,10 @@ export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
 echo "[session-start] installing Playwright OS deps + browsers (firefox, chromium)..."
 
 # OS-level shared libraries the browsers need (apt; requires root).
-npx -y playwright@latest install-deps firefox chromium
+npx -y playwright@1.67.0-alpha-2026-12-17 install-deps firefox chromium
 
 # firefox: keep its build in lockstep with the @playwright/mcp server we run.
-npx -y @playwright/mcp@latest install-browser firefox
+npx -y @playwright/mcp@0.0.88 install-browser firefox
 
 # chromium: the browser the automated test:e2e suite (playwright.config.ts) uses.
 npx -y playwright@latest install chromium
