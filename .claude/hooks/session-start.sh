@@ -6,7 +6,11 @@
 #     used for interactive visual verification. Without it the first
 #     browser_navigate call fails with "Browser firefox is not installed".
 #   - chromium: the automated `test:e2e` suite (playwright.config.ts pins the
-#     `chromium` project). Without it `bun run test:e2e` fails on web.
+#     `chromium` project). Installed only with the project-local playwright,
+#     never fetched from npm. Nothing here runs `bun install`, so on a fresh
+#     session node_modules is usually missing and chromium is skipped: run
+#     `bun install --frozen-lockfile` then `bunx playwright install chromium`
+#     before `bun run test:e2e`.
 #
 # Scoped to Claude Code on the web (remote) sessions; local machines are assumed
 # to manage their own Playwright install. Safe to re-run: every command is
@@ -30,6 +34,16 @@ npx -y playwright@1.67.0-alpha-2026-12-17 install-deps firefox chromium
 npx -y @playwright/mcp@0.0.88 install-browser firefox
 
 # chromium: the browser the automated test:e2e suite (playwright.config.ts) uses.
-npx -y playwright@latest install chromium
-
-echo "[session-start] Playwright firefox + chromium ready."
+# Install it with the project's own playwright (the version @playwright/test
+# resolves to in bun.lock), so the build matches the test runner and follows
+# Dependabot bumps. Never fall back to fetching playwright from npm: if
+# dependencies aren't installed yet, skip and say how to finish it.
+local_playwright="${CLAUDE_PROJECT_DIR:-.}/node_modules/.bin/playwright"
+if [ -x "$local_playwright" ]; then
+  "$local_playwright" install chromium
+  echo "[session-start] Playwright firefox + chromium ready."
+else
+  echo "[session-start] skipping chromium: $local_playwright not found." \
+    "Run 'bun install --frozen-lockfile', then 'bunx playwright install chromium' before 'bun run test:e2e'." >&2
+  echo "[session-start] Playwright firefox ready."
+fi

@@ -103,9 +103,14 @@ emulation API, or launch with the dark scheme) rather than setting an attribute.
 
 The Playwright MCP server is declared in `.mcp.json` (`--browser firefox`). On
 Claude Code on the web, `.claude/hooks/session-start.sh` installs the firefox
-browser binary (for the MCP server) and chromium (for the automated suite below)
-so `browser_navigate` and `test:e2e` both work without manual setup; locally,
-run `bunx playwright install firefox chromium` once.
+browser binary (for the MCP server), so `browser_navigate` works without manual
+setup. Chromium (for the automated suite below) is **usually not installed on a
+fresh session**: the hook installs it only with the project's own
+`node_modules/.bin/playwright` (so the build matches `@playwright/test` in
+`bun.lock`), never from npm, and nothing installs dependencies before the hook
+runs. Before `bun run test:e2e`, run `bun install --frozen-lockfile` and then
+`bunx playwright install chromium`. Locally, run
+`bunx playwright install firefox chromium` once.
 
 Pair the Firefox theme inspection with the [Chromium smoke and Bun unit
 checks](CONTRIBUTING.md#build-test--lint). The former intercepts contact
