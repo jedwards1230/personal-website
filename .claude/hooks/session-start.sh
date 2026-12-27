@@ -6,8 +6,11 @@
 #     used for interactive visual verification. Without it the first
 #     browser_navigate call fails with "Browser firefox is not installed".
 #   - chromium: the automated `test:e2e` suite (playwright.config.ts pins the
-#     `chromium` project). Without it `bun run test:e2e` fails on web. Installed
-#     with the project-local playwright, so only once node_modules exists.
+#     `chromium` project). Installed only with the project-local playwright,
+#     never fetched from npm. Nothing here runs `bun install`, so on a fresh
+#     session node_modules is usually missing and chromium is skipped: run
+#     `bun install --frozen-lockfile` then `bunx playwright install chromium`
+#     before `bun run test:e2e`.
 #
 # Scoped to Claude Code on the web (remote) sessions; local machines are assumed
 # to manage their own Playwright install. Safe to re-run: every command is
