@@ -103,9 +103,10 @@ emulation API, or launch with the dark scheme) rather than setting an attribute.
 
 The Playwright MCP server is declared in `.mcp.json`, pinned to 0.0.88 with
 `--browser chromium --headless --isolated --sandbox`: no window, a fresh profile
-per session, Chromium's own sandbox on. Chromium refuses to start its sandbox as
-root, so this browser doesn't work in Claude Code on the web sessions, which run
-as root. The automated suite below needs its own Chromium build, which is
+per session, Chromium's own sandbox on. Claude Code on the web sessions run as root,
+where Chromium's sandbox can't start, so there (and only there) the entry uses the
+preinstalled Google Chrome with `--no-sandbox` and needs no downloaded browser.
+The automated suite below needs its own Chromium build, which is
 **usually not installed on a fresh web session**: `.claude/hooks/session-start.sh`
 installs it only with the project's own `node_modules/.bin/playwright` (so the build
 matches `@playwright/test` in `bun.lock`), never from npm, and nothing installs

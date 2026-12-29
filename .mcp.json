@@ -1,14 +1,10 @@
 {
 	"mcpServers": {
 		"playwright": {
-			"command": "npx",
+			"command": "sh",
 			"args": [
-				"@playwright/mcp@0.0.88",
-				"--browser",
-				"chromium",
-				"--headless",
-				"--isolated",
-				"--sandbox"
+				"-c",
+				"if [ \"$CLAUDE_CODE_REMOTE\" = true ] && [ \"$(id -u)\" = 0 ]; then set -- --no-sandbox --executable-path /usr/bin/google-chrome; else set -- --sandbox; fi; exec npx @playwright/mcp@0.0.88 --browser chromium --headless --isolated \"$@\""
 			]
 		}
 	}
