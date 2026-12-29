@@ -101,18 +101,20 @@ a synthetic `503`; the error status should appear and the message remain.
 emulate the color scheme (`browser_resize`/`browser_run_code_unsafe` with the
 emulation API, or launch with the dark scheme) rather than setting an attribute.
 
-The Playwright MCP server is declared in `.mcp.json` (`--browser firefox`). On
-Claude Code on the web, `.claude/hooks/session-start.sh` installs the firefox
-browser binary (for the MCP server), so `browser_navigate` works without manual
-setup. Chromium (for the automated suite below) is **usually not installed on a
-fresh session**: the hook installs it only with the project's own
-`node_modules/.bin/playwright` (so the build matches `@playwright/test` in
-`bun.lock`), never from npm, and nothing installs dependencies before the hook
-runs. Before `bun run test:e2e`, run `bun install --frozen-lockfile` and then
-`bunx playwright install chromium`. Locally, run
-`bunx playwright install firefox chromium` once.
+The Playwright MCP server is declared in `.mcp.json`, pinned to 0.0.88 with
+`--browser chromium --headless --isolated --sandbox`: no window, a fresh profile
+per session, Chromium's own sandbox on. Claude Code on the web sessions run as root,
+where Chromium's sandbox can't start, so there (and only there) the entry uses the
+preinstalled Google Chrome with `--no-sandbox` and needs no downloaded browser.
+The automated suite below needs its own Chromium build, which is
+**usually not installed on a fresh web session**: `.claude/hooks/session-start.sh`
+installs it only with the project's own `node_modules/.bin/playwright` (so the build
+matches `@playwright/test` in `bun.lock`), never from npm, and nothing installs
+dependencies before the hook runs. Before `bun run test:e2e`, run
+`bun install --frozen-lockfile` and then `bunx playwright install chromium`.
+Locally, run that and `bunx @playwright/mcp@0.0.88 install-browser chromium` once.
 
-Pair the Firefox theme inspection with the [Chromium smoke and Bun unit
+Pair the theme inspection with the [Chromium smoke and Bun unit
 checks](CONTRIBUTING.md#build-test--lint). The former intercepts contact
 delivery at the browser; the latter stubs upstream `fetch` and exercises
 the Pages Function. Neither sends real contact requests or proves delivery.
