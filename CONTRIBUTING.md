@@ -52,7 +52,7 @@ Keep documentation current as part of the change, not as a follow-up — update 
 ## Before you open a PR
 
 - Make sure all CI checks pass locally first — run the formatter, linter, and tests.
-- For UI changes, run [Firefox Visual Verification](AGENTS.md#visual-verification)
+- For UI changes, run [Visual Verification](AGENTS.md#visual-verification)
   alongside the relevant automated checks. Embed inspected captures in the PR
   before review, or state the limitation and exact reproduction steps.
 
